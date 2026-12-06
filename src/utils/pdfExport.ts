@@ -10,6 +10,7 @@ const FOOTER_H = 68;
 const CONTENT_W = PAGE_W - MARGIN_X * 2;
 const MAX_Y = PAGE_H - FOOTER_H - 22;
 
+const FONT_DISPLAY = '"Outfit", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const FONT_SANS = '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const FONT_MONO = '"JetBrains Mono", "Plus Jakarta Sans", monospace';
 
@@ -186,7 +187,7 @@ class PdfSheetBuilder {
     }
   }
 
-  finalizeAndSave(filename: string) {
+  async finalizeAndSave(filename: string, startedAt?: number): Promise<void> {
     this.flushCurrentPage();
     const total = this.pageDataUrls.length;
     const siteUrl = getSiteUrl();
@@ -205,7 +206,8 @@ class PdfSheetBuilder {
       compress: true,
     });
 
-    this.pageDataUrls.forEach((pageUrl, idx) => {
+    for (let idx = 0; idx < total; idx++) {
+      const pageUrl = this.pageDataUrls[idx];
       if (idx > 0) doc.addPage();
       doc.addImage(pageUrl, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
 
@@ -255,7 +257,11 @@ class PdfSheetBuilder {
 
       const footerUrl = footerCanvas.toDataURL('image/png');
       doc.addImage(footerUrl, 'PNG', 0, 297 - footerHeightMm, 210, footerHeightMm, undefined, 'FAST');
-    });
+
+      if (idx + 1 < total) {
+        await yieldToMain();
+      }
+    }
 
     // Release large offscreen buffer promptly
     this.canvas.width = 0;
@@ -264,8 +270,29 @@ class PdfSheetBuilder {
     footerCanvas.height = 0;
     this.pageDataUrls = [];
 
+    if (typeof startedAt === 'number') {
+      const elapsed = Date.now() - startedAt;
+      if (elapsed < 340) {
+        await new Promise((resolve) => setTimeout(resolve, 340 - elapsed));
+      }
+    }
+
     doc.save(filename);
   }
+}
+
+function waitForUiPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    } else {
+      setTimeout(resolve, 32);
+    }
+  });
+}
+
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 async function renderSvgToImage(svgEl: SVGSVGElement | null, accentHex: string): Promise<HTMLImageElement | null> {
@@ -475,6 +502,9 @@ export async function exportTopicToPdf(params: {
     diagramSvgEl,
   } = params;
 
+  const startedAt = Date.now();
+  await waitForUiPaint();
+
   if (document.fonts?.ready) {
     await document.fonts.ready;
   }
@@ -487,7 +517,7 @@ export async function exportTopicToPdf(params: {
   const builder = new PdfSheetBuilder(accentHex, headerRight);
 
   // 1. Hero Title & Summary Block
-  const titleFont = `800 34px ${FONT_SANS}`;
+  const titleFont = `800 34px ${FONT_DISPLAY}`;
   const titleLines = wrapText(builder.ctx, topic.topicTitle, CONTENT_W, titleFont);
   const summaryFont = `400 18px ${FONT_SANS}`;
   const summaryLines = wrapText(builder.ctx, topic.summary, CONTENT_W, summaryFont);
@@ -513,7 +543,35 @@ export async function exportTopicToPdf(params: {
     builder.ctx.fillText(line, MARGIN_X, builder.y + 14);
     builder.y += 26;
   }
-  builder.y += 18;
+  builder.y += 16;
+
+  // 1b. Intro Story (Günlük Hayattan Bakış)
+  if (topic.introStory?.trim()) {
+    const storyFont = `400 16px ${FONT_SANS}`;
+    const storyLines = wrapText(builder.ctx, topic.introStory.trim(), CONTENT_W - 44, storyFont);
+    const storyH = 44 + storyLines.length * 25 + 14;
+    builder.ensureSpace(storyH + 16);
+
+    drawRoundedRect(builder.ctx, MARGIN_X, builder.y, CONTENT_W, storyH, 14);
+    builder.ctx.fillStyle = '#f8fafc';
+    builder.ctx.fill();
+    builder.ctx.strokeStyle = '#cbd5e1';
+    builder.ctx.lineWidth = 1.4;
+    builder.ctx.stroke();
+
+    builder.ctx.font = `800 14px ${FONT_DISPLAY}`;
+    builder.ctx.fillStyle = '#0f172a';
+    builder.ctx.fillText('GÜNLÜK HAYATTAN BAKIŞ · NEDEN ÖĞRENİYORUZ?', MARGIN_X + 22, builder.y + 28);
+
+    builder.ctx.font = storyFont;
+    builder.ctx.fillStyle = '#334155';
+    let sy = builder.y + 54;
+    for (const line of storyLines) {
+      builder.ctx.fillText(line, MARGIN_X + 22, sy);
+      sy += 25;
+    }
+    builder.y += storyH + 16;
+  }
 
   // 2. Golden Key Callout Box
   const gkFont = `500 17px ${FONT_SANS}`;
@@ -528,7 +586,7 @@ export async function exportTopicToPdf(params: {
   builder.ctx.lineWidth = 1.6;
   builder.ctx.stroke();
 
-  builder.ctx.font = `800 15px ${FONT_SANS}`;
+  builder.ctx.font = `800 15px ${FONT_DISPLAY}`;
   builder.ctx.fillStyle = accentHex;
   builder.ctx.fillText('HATIRLA · ALTIN ANAHTAR', MARGIN_X + 24, builder.y + 30);
 
@@ -579,21 +637,33 @@ export async function exportTopicToPdf(params: {
     builder.y += boxH + 24;
   }
 
-  // 5. Temel Kavramlar
-  builder.ensureSpace(70);
-  builder.ctx.font = `800 22px ${FONT_SANS}`;
+  // 5. Temel Kavramlar (Detaylı Konu Anlatımı + Benzetme & LGS İpucu)
+  builder.ensureSpace(90);
+  builder.ctx.font = `800 22px ${FONT_DISPLAY}`;
   builder.ctx.fillStyle = '#0f172a';
-  builder.ctx.fillText('Temel Kavramlar ve Konu Anlatımı', MARGIN_X, builder.y + 20);
-  builder.y += 38;
+  builder.ctx.fillText('Temel Kavramlar ve Detaylı Konu Anlatımı', MARGIN_X, builder.y + 20);
+  builder.y += 40;
 
   topic.concepts.forEach((concept, idx) => {
-    const cTitleFont = `700 18px ${FONT_SANS}`;
+    const cTitleFont = `700 18px ${FONT_DISPLAY}`;
     const cBodyFont = `400 16px ${FONT_SANS}`;
+    const cNoteFont = `500 14.5px ${FONT_SANS}`;
     const bodyLines = wrapText(builder.ctx, concept.detail, CONTENT_W - 44, cBodyFont);
-    const cardH = 42 + bodyLines.length * 24 + 16;
+    const analogyLines = concept.analogy
+      ? wrapText(builder.ctx, `Benzetme: ${concept.analogy}`, CONTENT_W - 68, cNoteFont)
+      : [];
+    const tipLines = concept.examTip
+      ? wrapText(builder.ctx, `LGS İpucu: ${concept.examTip}`, CONTENT_W - 68, cNoteFont)
+      : [];
 
-    builder.ensureSpace(cardH + 12);
-    drawRoundedRect(builder.ctx, MARGIN_X, builder.y, CONTENT_W, cardH, 14);
+    const analogyH = analogyLines.length > 0 ? analogyLines.length * 21 + 18 : 0;
+    const tipH = tipLines.length > 0 ? tipLines.length * 21 + 18 : 0;
+    const extraGap = (analogyH > 0 ? 10 : 0) + (tipH > 0 ? 10 : 0);
+    const cardH = 44 + bodyLines.length * 25 + analogyH + tipH + extraGap + 18;
+
+    builder.ensureSpace(cardH + 14);
+    const cardTop = builder.y;
+    drawRoundedRect(builder.ctx, MARGIN_X, cardTop, CONTENT_W, cardH, 14);
     builder.ctx.fillStyle = '#f8fafc';
     builder.ctx.fill();
     builder.ctx.strokeStyle = '#e2e8f0';
@@ -602,16 +672,52 @@ export async function exportTopicToPdf(params: {
 
     builder.ctx.font = cTitleFont;
     builder.ctx.fillStyle = '#0f172a';
-    builder.ctx.fillText(`${String(idx + 1).padStart(2, '0')}. ${concept.title}`, MARGIN_X + 22, builder.y + 30);
+    builder.ctx.fillText(`${String(idx + 1).padStart(2, '0')}. ${concept.title}`, MARGIN_X + 22, cardTop + 30);
 
     builder.ctx.font = cBodyFont;
     builder.ctx.fillStyle = '#334155';
-    let cy = builder.y + 56;
+    let cy = cardTop + 58;
     for (const line of bodyLines) {
       builder.ctx.fillText(line, MARGIN_X + 22, cy);
-      cy += 24;
+      cy += 25;
     }
-    builder.y += cardH + 12;
+
+    if (analogyLines.length > 0) {
+      cy += 6;
+      drawRoundedRect(builder.ctx, MARGIN_X + 22, cy, CONTENT_W - 44, analogyH, 10);
+      builder.ctx.fillStyle = '#ffffff';
+      builder.ctx.fill();
+      builder.ctx.strokeStyle = '#cbd5e1';
+      builder.ctx.lineWidth = 1.1;
+      builder.ctx.stroke();
+      builder.ctx.font = cNoteFont;
+      builder.ctx.fillStyle = '#334155';
+      let ay = cy + 22;
+      for (const al of analogyLines) {
+        builder.ctx.fillText(al, MARGIN_X + 34, ay);
+        ay += 21;
+      }
+      cy += analogyH + 4;
+    }
+
+    if (tipLines.length > 0) {
+      cy += 6;
+      drawRoundedRect(builder.ctx, MARGIN_X + 22, cy, CONTENT_W - 44, tipH, 10);
+      builder.ctx.fillStyle = `${accentHex}14`;
+      builder.ctx.fill();
+      builder.ctx.strokeStyle = `${accentHex}4d`;
+      builder.ctx.lineWidth = 1.1;
+      builder.ctx.stroke();
+      builder.ctx.font = cNoteFont;
+      builder.ctx.fillStyle = '#0f172a';
+      let ty = cy + 22;
+      for (const tl of tipLines) {
+        builder.ctx.fillText(tl, MARGIN_X + 34, ty);
+        ty += 21;
+      }
+    }
+
+    builder.y = cardTop + cardH + 14;
   });
 
   builder.y += 10;
@@ -619,7 +725,7 @@ export async function exportTopicToPdf(params: {
   // 6. Özellikler, Formüller ve Kurallar (2 columns)
   if (topic.rules.length > 0) {
     builder.ensureSpace(90);
-    builder.ctx.font = `800 22px ${FONT_SANS}`;
+    builder.ctx.font = `800 22px ${FONT_DISPLAY}`;
     builder.ctx.fillStyle = '#0f172a';
     builder.ctx.fillText('Özellikler, Formüller ve Kurallar', MARGIN_X, builder.y + 20);
     builder.y += 38;
@@ -679,76 +785,308 @@ export async function exportTopicToPdf(params: {
     }
   }
 
-  // 7. Çözümlü LGS Örneği
-  const exQFont = `600 17px ${FONT_SANS}`;
-  const exStepFont = `400 16px ${FONT_SANS}`;
-  const exQ = wrapText(builder.ctx, topic.workedExample.question, CONTENT_W - 44, exQFont);
-  const exStepBlocks = topic.workedExample.steps.map((s) =>
-    wrapText(builder.ctx, s, CONTENT_W - 76, exStepFont)
-  );
-  const totalStepLines = exStepBlocks.reduce((acc, arr) => acc + arr.length, 0);
-  const ansLines = wrapText(
-    builder.ctx,
-    `Sonuç: ${topic.workedExample.answer}`,
-    CONTENT_W - 44,
-    `700 17px ${FONT_SANS}`
-  );
-  const exBoxH = 54 + exQ.length * 25 + 14 + totalStepLines * 24 + exStepBlocks.length * 6 + 22 + ansLines.length * 24 + 14;
+  // 6b. Karşılaştırma Tablosu (varsa)
+  if (topic.comparisonTable && topic.comparisonTable.rows.length > 0) {
+    const tbl = topic.comparisonTable;
+    const cols = tbl.headers.length;
+    const colW = CONTENT_W / cols;
+    const cellFont = `400 14px ${FONT_SANS}`;
+    const hdrFont = `700 14px ${FONT_SANS}`;
 
-  builder.ensureSpace(exBoxH + 18);
-  const exY = builder.y;
-  drawRoundedRect(builder.ctx, MARGIN_X, exY, CONTENT_W, exBoxH, 16);
-  builder.ctx.fillStyle = '#f8fafc';
-  builder.ctx.fill();
-  builder.ctx.strokeStyle = '#cbd5e1';
-  builder.ctx.lineWidth = 1.5;
-  builder.ctx.stroke();
+    const rowLayouts = tbl.rows.map((row) => {
+      const wrappedCols = row.map((cell) => wrapText(builder.ctx, cell, colW - 22, cellFont));
+      const maxLines = Math.max(1, ...wrappedCols.map((w) => w.length));
+      return { wrappedCols, rowH: maxLines * 20 + 18 };
+    });
 
-  builder.ctx.font = `800 18px ${FONT_SANS}`;
-  builder.ctx.fillStyle = accentHex;
-  builder.ctx.fillText('Çözümlü LGS Örneği', MARGIN_X + 22, exY + 34);
+    const totalTblH = 44 + rowLayouts.reduce((s, r) => s + r.rowH, 0);
+    builder.ensureSpace(Math.min(totalTblH + 54, 480));
 
-  let curY = exY + 62;
-  builder.ctx.font = exQFont;
-  builder.ctx.fillStyle = '#0f172a';
-  for (const ql of exQ) {
-    builder.ctx.fillText(ql, MARGIN_X + 22, curY);
-    curY += 25;
+    builder.ctx.font = `800 21px ${FONT_DISPLAY}`;
+    builder.ctx.fillStyle = '#0f172a';
+    builder.ctx.fillText(tbl.title, MARGIN_X, builder.y + 20);
+    builder.y += 38;
+
+    // Header row
+    builder.ensureSpace(48);
+    drawRoundedRect(builder.ctx, MARGIN_X, builder.y, CONTENT_W, 42, 10);
+    builder.ctx.fillStyle = `${accentHex}16`;
+    builder.ctx.fill();
+    builder.ctx.strokeStyle = '#cbd5e1';
+    builder.ctx.lineWidth = 1.2;
+    builder.ctx.stroke();
+
+    builder.ctx.font = hdrFont;
+    builder.ctx.fillStyle = '#0f172a';
+    tbl.headers.forEach((h, ci) => {
+      builder.ctx.fillText(h, MARGIN_X + ci * colW + 12, builder.y + 26, colW - 20);
+    });
+    builder.y += 42;
+
+    rowLayouts.forEach((layout, rIdx) => {
+      builder.ensureSpace(layout.rowH + 6);
+      const ry = builder.y;
+      builder.ctx.fillStyle = rIdx % 2 === 0 ? '#ffffff' : '#f8fafc';
+      builder.ctx.fillRect(MARGIN_X, ry, CONTENT_W, layout.rowH);
+      builder.ctx.strokeStyle = '#e2e8f0';
+      builder.ctx.lineWidth = 1;
+      builder.ctx.strokeRect(MARGIN_X, ry, CONTENT_W, layout.rowH);
+
+      layout.wrappedCols.forEach((lines, ci) => {
+        builder.ctx.font = ci === 0 ? `600 14px ${FONT_SANS}` : cellFont;
+        builder.ctx.fillStyle = ci === 0 ? '#0f172a' : '#334155';
+        let cy = ry + 22;
+        for (const l of lines) {
+          builder.ctx.fillText(l, MARGIN_X + ci * colW + 12, cy);
+          cy += 20;
+        }
+      });
+      builder.y = ry + layout.rowH;
+    });
+    builder.y += 20;
   }
-  curY += 10;
 
-  exStepBlocks.forEach((lines, idx) => {
-    builder.ctx.font = `700 15px ${FONT_MONO}`;
+  // 6c. Sık Yapılan Hatalar ve LGS Tuzakları (varsa)
+  if (topic.pitfalls && topic.pitfalls.length > 0) {
+    builder.ensureSpace(90);
+    builder.ctx.font = `800 22px ${FONT_DISPLAY}`;
+    builder.ctx.fillStyle = '#0f172a';
+    builder.ctx.fillText('Sık Yapılan Hatalar ve LGS Tuzakları', MARGIN_X, builder.y + 20);
+    builder.y += 38;
+
+    const pFont = `400 15px ${FONT_SANS}`;
+    topic.pitfalls.forEach((item) => {
+      const mLines = wrapText(builder.ctx, `Tuzak / Yanlış: ${item.mistake}`, CONTENT_W - 44, pFont);
+      const cLines = wrapText(builder.ctx, `Doğrusu: ${item.correction}`, CONTENT_W - 44, pFont);
+      const boxH = 20 + mLines.length * 22 + 12 + cLines.length * 22 + 18;
+      builder.ensureSpace(boxH + 12);
+      const top = builder.y;
+
+      drawRoundedRect(builder.ctx, MARGIN_X, top, CONTENT_W, boxH, 12);
+      builder.ctx.fillStyle = '#fffbfb';
+      builder.ctx.fill();
+      builder.ctx.strokeStyle = '#fecdd3';
+      builder.ctx.lineWidth = 1.3;
+      builder.ctx.stroke();
+
+      let py = top + 28;
+      builder.ctx.font = `600 15px ${FONT_SANS}`;
+      builder.ctx.fillStyle = '#be123c';
+      for (const ml of mLines) {
+        builder.ctx.fillText(ml, MARGIN_X + 22, py);
+        py += 22;
+      }
+      py += 8;
+      builder.ctx.font = pFont;
+      builder.ctx.fillStyle = '#047857';
+      for (const cl of cLines) {
+        builder.ctx.fillText(cl, MARGIN_X + 22, py);
+        py += 22;
+      }
+      builder.y = top + boxH + 12;
+    });
+    builder.y += 10;
+  }
+
+  // 7. Çözümlü LGS Örnekleri (Tüm örnekler adım adım)
+  const examples =
+    topic.workedExamples && topic.workedExamples.length > 0
+      ? topic.workedExamples
+      : [topic.workedExample];
+
+  builder.ensureSpace(90);
+  builder.ctx.font = `800 22px ${FONT_DISPLAY}`;
+  builder.ctx.fillStyle = '#0f172a';
+  builder.ctx.fillText(`Çözümlü LGS Örnekleri (${examples.length} Örnek)`, MARGIN_X, builder.y + 20);
+  builder.y += 38;
+
+  const exQFont = `600 16.5px ${FONT_SANS}`;
+  const exStepFont = `400 15.5px ${FONT_SANS}`;
+
+  examples.forEach((ex, exIdx) => {
+    const exTitle = `${exIdx + 1}. ${ex.title ?? 'Çözümlü LGS Örneği'}${ex.level ? ` (${ex.level})` : ''}`;
+    const exQ = wrapText(builder.ctx, ex.question, CONTENT_W - 44, exQFont);
+    const exStepBlocks = ex.steps.map((s) => wrapText(builder.ctx, s, CONTENT_W - 76, exStepFont));
+    const totalStepLines = exStepBlocks.reduce((acc, arr) => acc + arr.length, 0);
+    const ansLines = wrapText(
+      builder.ctx,
+      `Sonuç: ${ex.answer}`,
+      CONTENT_W - 44,
+      `700 16.5px ${FONT_SANS}`
+    );
+    const exBoxH =
+      52 + exQ.length * 24 + 12 + totalStepLines * 23 + exStepBlocks.length * 6 + 22 + ansLines.length * 24 + 14;
+
+    builder.ensureSpace(exBoxH + 16);
+    const exY = builder.y;
+    drawRoundedRect(builder.ctx, MARGIN_X, exY, CONTENT_W, exBoxH, 14);
+    builder.ctx.fillStyle = '#f8fafc';
+    builder.ctx.fill();
+    builder.ctx.strokeStyle = '#cbd5e1';
+    builder.ctx.lineWidth = 1.4;
+    builder.ctx.stroke();
+
+    builder.ctx.font = `800 16px ${FONT_DISPLAY}`;
     builder.ctx.fillStyle = accentHex;
-    builder.ctx.fillText(`${idx + 1}.`, MARGIN_X + 22, curY);
+    builder.ctx.fillText(exTitle, MARGIN_X + 22, exY + 32);
 
-    builder.ctx.font = exStepFont;
-    builder.ctx.fillStyle = '#334155';
-    for (const sl of lines) {
-      builder.ctx.fillText(sl, MARGIN_X + 54, curY);
+    let curY = exY + 58;
+    builder.ctx.font = exQFont;
+    builder.ctx.fillStyle = '#0f172a';
+    for (const ql of exQ) {
+      builder.ctx.fillText(ql, MARGIN_X + 22, curY);
       curY += 24;
     }
+    curY += 10;
+
+    exStepBlocks.forEach((lines, idx) => {
+      builder.ctx.font = `700 14.5px ${FONT_MONO}`;
+      builder.ctx.fillStyle = accentHex;
+      builder.ctx.fillText(`${idx + 1}.`, MARGIN_X + 22, curY);
+
+      builder.ctx.font = exStepFont;
+      builder.ctx.fillStyle = '#334155';
+      for (const sl of lines) {
+        builder.ctx.fillText(sl, MARGIN_X + 54, curY);
+        curY += 23;
+      }
+      curY += 6;
+    });
+
     curY += 6;
+    builder.ctx.strokeStyle = '#e2e8f0';
+    builder.ctx.lineWidth = 1.2;
+    builder.ctx.beginPath();
+    builder.ctx.moveTo(MARGIN_X + 22, curY);
+    builder.ctx.lineTo(PAGE_W - MARGIN_X - 22, curY);
+    builder.ctx.stroke();
+    curY += 24;
+
+    builder.ctx.font = `700 16.5px ${FONT_SANS}`;
+    builder.ctx.fillStyle = '#047857';
+    for (const al of ansLines) {
+      builder.ctx.fillText(al, MARGIN_X + 22, curY);
+      curY += 24;
+    }
+    builder.y = exY + exBoxH + 16;
   });
 
-  curY += 6;
-  builder.ctx.strokeStyle = '#e2e8f0';
-  builder.ctx.lineWidth = 1.2;
-  builder.ctx.beginPath();
-  builder.ctx.moveTo(MARGIN_X + 22, curY);
-  builder.ctx.lineTo(PAGE_W - MARGIN_X - 22, curY);
-  builder.ctx.stroke();
-  curY += 24;
+  // 8. Kendini Test Et — Seçme LGS Pekiştirme Soruları (8 soru + Çözümlü Cevap Anahtarı)
+  const sampleQuestions = topic.questions.slice(0, 8);
+  if (sampleQuestions.length > 0) {
+    const LETTERS = ['A', 'B', 'C', 'D'] as const;
+    builder.addPage();
+    builder.ctx.font = `800 22px ${FONT_DISPLAY}`;
+    builder.ctx.fillStyle = '#0f172a';
+    builder.ctx.fillText(`Ünite Pekiştirme Alıştırmaları (${sampleQuestions.length} Soru)`, MARGIN_X, builder.y + 20);
+    builder.y += 40;
 
-  builder.ctx.font = `700 17px ${FONT_SANS}`;
-  builder.ctx.fillStyle = '#047857';
-  for (const al of ansLines) {
-    builder.ctx.fillText(al, MARGIN_X + 22, curY);
-    curY += 24;
+    const qFont = `600 16px ${FONT_SANS}`;
+    const optFont = `400 15px ${FONT_SANS}`;
+    sampleQuestions.forEach((q, qIdx) => {
+      const qLines = wrapText(builder.ctx, `${qIdx + 1}. ${q.question}`, CONTENT_W - 36, qFont);
+      const optWrapped = q.options.map((opt, oi) =>
+        wrapText(builder.ctx, `${LETTERS[oi]})  ${opt}`, CONTENT_W - 60, optFont)
+      );
+      const optHeight = optWrapped.reduce((s, lines) => s + lines.length * 22 + 6, 0);
+      const qBoxH = 20 + qLines.length * 24 + 8 + optHeight + 14;
+
+      builder.ensureSpace(qBoxH + 12);
+      const qTop = builder.y;
+      drawRoundedRect(builder.ctx, MARGIN_X, qTop, CONTENT_W, qBoxH, 12);
+      builder.ctx.fillStyle = '#ffffff';
+      builder.ctx.fill();
+      builder.ctx.strokeStyle = '#e2e8f0';
+      builder.ctx.lineWidth = 1.3;
+      builder.ctx.stroke();
+
+      let qy = qTop + 28;
+      builder.ctx.font = qFont;
+      builder.ctx.fillStyle = '#0f172a';
+      for (const ql of qLines) {
+        builder.ctx.fillText(ql, MARGIN_X + 18, qy);
+        qy += 24;
+      }
+      qy += 6;
+      optWrapped.forEach((lines) => {
+        builder.ctx.font = optFont;
+        builder.ctx.fillStyle = '#334155';
+        for (const ol of lines) {
+          builder.ctx.fillText(ol, MARGIN_X + 34, qy);
+          qy += 22;
+        }
+        qy += 6;
+      });
+      builder.y = qTop + qBoxH + 12;
+    });
+
+    // Çözümlü Cevap Anahtarı
+    builder.ensureSpace(90);
+    builder.y += 8;
+    builder.ctx.font = `800 20px ${FONT_DISPLAY}`;
+    builder.ctx.fillStyle = accentHex;
+    builder.ctx.fillText('Pekiştirme Testi · Çözümlü Cevap Anahtarı', MARGIN_X, builder.y + 18);
+    builder.y += 34;
+
+    sampleQuestions.forEach((q, qIdx) => {
+      const expText = `${qIdx + 1}. [${LETTERS[q.correctIndex]}]  ${q.explanation}`;
+      const expLines = wrapText(builder.ctx, expText, CONTENT_W - 32, `400 14.5px ${FONT_SANS}`);
+      const rH = expLines.length * 21 + 14;
+      builder.ensureSpace(rH + 8);
+      drawRoundedRect(builder.ctx, MARGIN_X, builder.y, CONTENT_W, rH, 10);
+      builder.ctx.fillStyle = '#f8fafc';
+      builder.ctx.fill();
+      builder.ctx.strokeStyle = '#e2e8f0';
+      builder.ctx.lineWidth = 1.1;
+      builder.ctx.stroke();
+
+      let ey = builder.y + 22;
+      builder.ctx.font = `400 14.5px ${FONT_SANS}`;
+      builder.ctx.fillStyle = '#334155';
+      for (const el of expLines) {
+        builder.ctx.fillText(el, MARGIN_X + 16, ey);
+        ey += 21;
+      }
+      builder.y += rH + 8;
+    });
   }
-  builder.y = exY + exBoxH + 20;
 
-  // 8. Kişisel Not (varsa)
+  // 9. Kazanım Kontrol Listesi (varsa)
+  if (topic.studyChecklist && topic.studyChecklist.length > 0) {
+    const chkFont = `500 15px ${FONT_SANS}`;
+    const chkBlocks = topic.studyChecklist.map((g) => wrapText(builder.ctx, g, CONTENT_W - 68, chkFont));
+    const chkH = 44 + chkBlocks.reduce((s, b) => s + b.length * 22 + 10, 0) + 14;
+    builder.ensureSpace(chkH + 16);
+
+    const chkTop = builder.y;
+    drawRoundedRect(builder.ctx, MARGIN_X, chkTop, CONTENT_W, chkH, 14);
+    builder.ctx.fillStyle = '#f8fafc';
+    builder.ctx.fill();
+    builder.ctx.strokeStyle = '#cbd5e1';
+    builder.ctx.lineWidth = 1.4;
+    builder.ctx.stroke();
+
+    builder.ctx.font = `800 17px ${FONT_DISPLAY}`;
+    builder.ctx.fillStyle = '#0f172a';
+    builder.ctx.fillText('LGS Kazanım Kontrol Listesi', MARGIN_X + 22, chkTop + 30);
+
+    let cy = chkTop + 56;
+    chkBlocks.forEach((lines) => {
+      builder.ctx.strokeStyle = accentHex;
+      builder.ctx.lineWidth = 1.6;
+      builder.ctx.strokeRect(MARGIN_X + 22, cy - 13, 14, 14);
+      builder.ctx.font = chkFont;
+      builder.ctx.fillStyle = '#334155';
+      for (const l of lines) {
+        builder.ctx.fillText(l, MARGIN_X + 46, cy);
+        cy += 22;
+      }
+      cy += 8;
+    });
+    builder.y = chkTop + chkH + 16;
+  }
+
+  // 10. Kişisel Not (varsa)
   if (personalNote?.trim()) {
     const noteLines = wrapText(builder.ctx, personalNote.trim(), CONTENT_W - 44, `400 16px ${FONT_SANS}`);
     const noteH = 48 + noteLines.length * 24 + 16;
@@ -761,7 +1099,7 @@ export async function exportTopicToPdf(params: {
     builder.ctx.lineWidth = 1.5;
     builder.ctx.stroke();
 
-    builder.ctx.font = `800 16px ${FONT_SANS}`;
+    builder.ctx.font = `800 16px ${FONT_DISPLAY}`;
     builder.ctx.fillStyle = '#b45309';
     builder.ctx.fillText('Kişisel Çalışma Notum', MARGIN_X + 22, builder.y + 30);
 
@@ -775,7 +1113,7 @@ export async function exportTopicToPdf(params: {
     builder.y += noteH + 16;
   }
 
-  builder.finalizeAndSave(`dersnotu-${slugifyTurkish(topic.topicTitle)}.pdf`);
+  await builder.finalizeAndSave(`dersnotu-${slugifyTurkish(topic.topicTitle)}.pdf`, startedAt);
 }
 
 export async function exportQuizToPdf(params: {
@@ -792,6 +1130,9 @@ export async function exportQuizToPdf(params: {
     accentHex = '#4f46e5',
     studentName,
   } = params;
+
+  const startedAt = Date.now();
+  await waitForUiPaint();
 
   if (document.fonts?.ready) {
     await document.fonts.ready;
@@ -945,7 +1286,7 @@ export async function exportQuizToPdf(params: {
     builder.y += rowH + 8;
   });
 
-  builder.finalizeAndSave(`dersnotu-test-${slugifyTurkish(title)}.pdf`);
+  await builder.finalizeAndSave(`dersnotu-test-${slugifyTurkish(title)}.pdf`, startedAt);
 }
 
 export async function exportVocabToPdf(params: {
@@ -963,6 +1304,9 @@ export async function exportVocabToPdf(params: {
 
   const vocabulary = topic.vocabulary ?? [];
   if (vocabulary.length === 0) return;
+
+  const startedAt = Date.now();
+  await waitForUiPaint();
 
   if (document.fonts?.ready) {
     await document.fonts.ready;
@@ -1075,6 +1419,6 @@ export async function exportVocabToPdf(params: {
     builder.y = rowY + rowH + 10;
   }
 
-  builder.finalizeAndSave(`dersnotu-kelimeler-${slugifyTurkish(topic.unitTitle)}.pdf`);
+  await builder.finalizeAndSave(`dersnotu-kelimeler-${slugifyTurkish(topic.unitTitle)}.pdf`, startedAt);
 }
 

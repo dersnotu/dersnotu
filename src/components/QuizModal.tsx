@@ -185,17 +185,21 @@ export const QuizModal: React.FC<QuizModalProps> = ({
               type="button"
               onClick={() => void handleDownloadPdf()}
               disabled={pdfDownloading}
+              aria-busy={pdfDownloading}
               title="Testi cevap anahtarıyla birlikte beyaz kağıt PDF olarak indir"
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold accent-soft-bg border border-[var(--accent)]/35 hover:opacity-95 transition-opacity whitespace-nowrap disabled:opacity-60"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold accent-soft-bg border border-[var(--accent)]/35 hover:opacity-95 transition-opacity whitespace-nowrap disabled:opacity-75"
             >
               {pdfDownloading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <>
+                  <span>PDF Hazırlanıyor...</span>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                </>
               ) : (
-                <FileDown className="w-3.5 h-3.5" />
+                <>
+                  <FileDown className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden xs:inline">PDF İndir</span>
+                </>
               )}
-              <span className="hidden xs:inline">
-                {pdfDownloading ? 'Hazırlanıyor...' : 'PDF İndir'}
-              </span>
             </button>
 
             <button

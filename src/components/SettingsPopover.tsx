@@ -27,6 +27,7 @@ import {
   processCustomWallpaperFile,
 } from '../utils/wallpaperUtils';
 import { getWallpaperMatchedAccent } from '../utils/wallpaperUtils';
+import { getLiquidGlassThumbnailDataUrl } from '../utils/liquidGlassRenderer';
 import { GlassSwitch } from './GlassSwitch';
 
 const ACCENT_SWATCHES = [
@@ -60,6 +61,19 @@ const BG_COLOR_SWATCHES = [
   { name: 'Buz Beyazı', hex: '#eef2fa' },
   { name: 'Gümüş Gri', hex: '#e2e8f0' },
   { name: 'Soft Lavanta', hex: '#ede9fe' },
+];
+
+const GLASS_COLOR_SWATCHES = [
+  { name: 'Zümrüt', hex: '#0f766e' },
+  { name: 'Kobalt', hex: '#2563eb' },
+  { name: 'İndigo', hex: '#6366f1' },
+  { name: 'Ametist', hex: '#9333ea' },
+  { name: 'Yakut', hex: '#e11d48' },
+  { name: 'Turkuaz', hex: '#06b6d4' },
+  { name: 'Orman', hex: '#059669' },
+  { name: 'Kehribar', hex: '#d97706' },
+  { name: 'Mercan', hex: '#f97316' },
+  { name: 'Gümüş', hex: '#64748b' },
 ];
 
 type SettingsTab = 'appearance' | 'backgrounds' | 'audio';
@@ -390,7 +404,8 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                               accent: getWallpaperMatchedAccent(
                                 theme.backgroundId,
                                 theme.customWallpapers,
-                                theme.customBgColor
+                                theme.customBgColor,
+                                theme.customGlassColor
                               ),
                             });
                           }
@@ -696,6 +711,7 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                           ...theme,
                           backgroundId: 'pure-black',
                           customBgColor: undefined,
+                          customGlassColor: undefined,
                         })
                       }
                       className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border transition-all flex items-center justify-center gap-2 ${
@@ -725,6 +741,90 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                       <Sparkles className="w-3.5 h-3.5 shrink-0" />
                       <span>Sıvı Cam (Oto)</span>
                     </button>
+                  </div>
+
+                  {/* Tasarım & Sıvı Cam Rengi Özelleştirici */}
+                  <div className="rounded-2xl liquid-glass-subtle p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
+                          <Palette className="w-3.5 h-3.5 accent-text shrink-0" />
+                          <span>Tasarım &amp; Sıvı Cam Rengi</span>
+                        </div>
+                        <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
+                          Seçtiğin renk tüm tasarımlara ve önizlemelere anında uygulanır.
+                        </p>
+                      </div>
+                      {theme.customGlassColor && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeTheme({
+                              ...theme,
+                              customGlassColor: undefined,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold accent-text hover:underline shrink-0"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Varsayılan</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {GLASS_COLOR_SWATCHES.map((swatch) => {
+                        const isSelected =
+                          theme.customGlassColor?.toLowerCase() === swatch.hex.toLowerCase();
+                        return (
+                          <button
+                            key={swatch.hex}
+                            type="button"
+                            onClick={() =>
+                              onChangeTheme({
+                                ...theme,
+                                customGlassColor: swatch.hex,
+                                customBgColor: undefined,
+                              })
+                            }
+                            title={swatch.name}
+                            aria-label={`Tasarım rengi ${swatch.name}`}
+                            className={`w-7 h-7 rounded-lg border transition-transform flex items-center justify-center ${
+                              isSelected
+                                ? 'ring-2 ring-[var(--accent)] ring-offset-1 dark:ring-offset-slate-900 scale-110 border-white'
+                                : 'border-black/15 dark:border-white/25'
+                            }`}
+                            style={{ backgroundColor: swatch.hex }}
+                          >
+                            {isSelected && <Check className="w-3.5 h-3.5 text-white" />}
+                          </button>
+                        );
+                      })}
+
+                      <label
+                        title="Özel tasarım rengi seç"
+                        className="w-7 h-7 rounded-lg border border-[var(--glass-border-outer)] liquid-glass-subtle flex items-center justify-center cursor-pointer hover:border-[var(--accent)] overflow-hidden"
+                      >
+                        <Palette className="w-3.5 h-3.5 text-[var(--text-primary)]" />
+                        <input
+                          type="color"
+                          value={
+                            theme.customGlassColor ??
+                            activeBgPreset.glassDesign?.defaultColor ??
+                            theme.accent
+                          }
+                          aria-label="Özel tasarım rengi seç"
+                          onChange={(e) =>
+                            onChangeTheme({
+                              ...theme,
+                              customGlassColor: e.target.value,
+                              customBgColor: undefined,
+                            })
+                          }
+                          className="sr-only"
+                        />
+                      </label>
+                    </div>
                   </div>
 
                   {/* Belirli Desen & Zemin Renkleri */}
@@ -955,6 +1055,22 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                       })}
                     {filteredBackgrounds.map((bg) => {
                       const isSelected = activeBgId === bg.id;
+                      const previewDark =
+                        bg.isDarkSurface === 'auto'
+                          ? resolvedDark
+                          : Boolean(bg.isDarkSurface);
+                      const glassThumbUrl = bg.glassDesign
+                        ? getLiquidGlassThumbnailDataUrl(
+                            bg.glassDesign.id,
+                            theme.customGlassColor ?? bg.glassDesign.defaultColor,
+                            previewDark
+                          )
+                        : null;
+                      const showTintOverlay =
+                        Boolean(theme.customGlassColor) &&
+                        !bg.glassDesign &&
+                        bg.id !== 'pure-black';
+
                       return (
                         <button
                           key={bg.id}
@@ -964,6 +1080,8 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                               ...theme,
                               backgroundId: bg.id,
                               customBgColor: undefined,
+                              customGlassColor:
+                                bg.id === 'pure-black' ? undefined : theme.customGlassColor,
                             })
                           }
                           className={`group text-left rounded-xl overflow-hidden border transition-all ${
@@ -975,7 +1093,13 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                           <div
                             className="h-14 w-full relative overflow-hidden"
                             style={
-                              bg.imageUrl
+                              glassThumbUrl
+                                ? {
+                                    backgroundImage: `url(${glassThumbUrl})`,
+                                    backgroundSize: 'cover',
+                                    backgroundPosition: 'center',
+                                  }
+                                : bg.imageUrl
                                 ? {
                                     backgroundImage: `url(${bg.imageUrl})`,
                                     backgroundSize: 'cover',
@@ -984,6 +1108,16 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                                 : { background: bg.previewCss }
                             }
                           >
+                            {showTintOverlay && (
+                              <div
+                                className="absolute inset-0 pointer-events-none"
+                                style={{
+                                  backgroundColor: theme.customGlassColor,
+                                  mixBlendMode: 'color',
+                                  opacity: 0.85,
+                                }}
+                              />
+                            )}
                             {isSelected && (
                               <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full accent-bg flex items-center justify-center shadow">
                                 <Check className="w-3 h-3" />

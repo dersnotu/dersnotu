@@ -50,6 +50,8 @@ export interface SubjectInfo {
 export interface ConceptBlock {
   title: string;
   detail: string;
+  analogy?: string;
+  examTip?: string;
 }
 
 export interface RuleCard {
@@ -59,9 +61,40 @@ export interface RuleCard {
 }
 
 export interface WorkedExample {
+  title?: string;
+  level?: 'Temel' | 'Orta' | 'LGS Yeni Nesil';
   question: string;
   steps: string[];
   answer: string;
+}
+
+export interface PitfallItem {
+  mistake: string;
+  correction: string;
+}
+
+export interface ComparisonTableData {
+  title: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface MiniCheckItem {
+  prompt: string;
+  answer: string;
+  why: string;
+}
+
+export interface TopicEnrichment {
+  introStory?: string;
+  conceptDetails?: Record<number, { detail?: string; analogy?: string; examTip?: string }>;
+  extraConcepts?: ConceptBlock[];
+  extraRules?: RuleCard[];
+  workedExamples?: WorkedExample[];
+  comparisonTable?: ComparisonTableData;
+  pitfalls?: PitfallItem[];
+  miniChecks?: MiniCheckItem[];
+  studyChecklist?: string[];
 }
 
 export interface QuizQuestion {
@@ -85,11 +118,17 @@ export interface TopicUnit {
   unitTitle: string;
   topicTitle: string;
   summary: string;
+  introStory?: string;
   goldenKey: string;
   keywords: string[];
   concepts: ConceptBlock[];
   rules: RuleCard[];
   workedExample: WorkedExample;
+  workedExamples?: WorkedExample[];
+  comparisonTable?: ComparisonTableData;
+  pitfalls?: PitfallItem[];
+  miniChecks?: MiniCheckItem[];
+  studyChecklist?: string[];
   diagramType: DiagramType;
   diagramCaption: string;
   questions: QuizQuestion[];
@@ -134,6 +173,7 @@ export interface ThemeSettings {
   timerSoundId?: TimerSoundId;
   backgroundId?: string;
   customBgColor?: string;
+  customGlassColor?: string;
   patternColor?: string;
   patternOpacity?: number;
   animatedBg?: boolean;

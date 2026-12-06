@@ -256,6 +256,7 @@ export const PomodoroPlayer: React.FC = React.memo(() => {
 
       {/* Tablet & Desktop: Opens playlist directly on touch/tablet, hover-expands on desktop mouse */}
       <div
+        data-glow-box="true"
         className={`hidden md:flex items-center h-10 rounded-xl border glass-control overflow-hidden ${
           isPlaying || (playlistOpen && !supportsHover)
             ? 'accent-soft-bg border-[var(--accent)]/60 shadow-[0_0_18px_-6px_var(--accent-glow)]'
@@ -289,7 +290,7 @@ export const PomodoroPlayer: React.FC = React.memo(() => {
                 : 'Pomodoro müziğini başlat'
               : 'Pomodoro çalma listesini aç'
           }
-          className="w-[38px] h-full flex items-center justify-center shrink-0"
+          className="capsule-inner-btn rounded-[11px] w-[38px] h-full flex items-center justify-center shrink-0"
         >
           <Music className={`w-4 h-4 ${isPlaying ? 'accent-text' : ''}`} />
         </button>

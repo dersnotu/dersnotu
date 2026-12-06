@@ -54,7 +54,7 @@ export function initButtonPointerEffects(isEffectsDisabled: () => boolean): () =
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const candidates = document.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), [role="switch"]:not(:disabled)'
+      'button:not(:disabled), [role="switch"]:not(:disabled), [data-glow-box="true"]'
     );
 
     const matched: ButtonCandidate[] = [];
@@ -62,6 +62,7 @@ export function initButtonPointerEffects(isEffectsDisabled: () => boolean): () =
     // Single read pass: measure bounding rects without interleaving DOM writes
     for (let i = 0; i < candidates.length; i++) {
       const el = candidates[i];
+      if (el.classList.contains('capsule-inner-btn')) continue;
       if (el.offsetWidth === 0 || el.offsetHeight === 0) continue;
 
       const rect = el.getBoundingClientRect();

@@ -39,6 +39,10 @@ export interface BackgroundPreset {
   defaultBgLight?: string;
   defaultBgDark?: string;
   defaultPatternColor?: string;
+  glassDesign?: {
+    id: number;
+    defaultColor: string;
+  };
 }
 
 export function buildPatternSvgDataUrl(
@@ -424,6 +428,166 @@ export const BACKGROUNDS: BackgroundPreset[] = [
     gradientCss:
       'radial-gradient(circle at 20% 22%, rgba(250, 204, 21, 0.34), transparent 45%), radial-gradient(circle at 80% 26%, rgba(16, 185, 129, 0.36), transparent 48%), radial-gradient(circle at 50% 84%, rgba(20, 184, 166, 0.28), transparent 54%), linear-gradient(135deg, #061414 0%, #0c2926 52%, #1a2410 100%)',
     previewCss: 'linear-gradient(135deg, #061414 0%, #0f766e 55%, #facc15 100%)',
+  },
+  {
+    id: 'lg-wave-caustic',
+    name: 'Sıvı Cam · Zümrüt Kıvrım',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 1, defaultColor: '#0f766e' },
+    previewCss: 'linear-gradient(135deg, #042f2e 0%, #0f766e 50%, #99f6e4 100%)',
+  },
+  {
+    id: 'lg-crystal-ribbon',
+    name: 'Sıvı Cam · Kristal Şerit',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 2, defaultColor: '#2563eb' },
+    previewCss: 'linear-gradient(135deg, #0f172a 0%, #2563eb 52%, #93c5fd 100%)',
+  },
+  {
+    id: 'lg-frost-spheres',
+    name: 'Sıvı Cam · Buzul Küreler',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 3, defaultColor: '#0891b2' },
+    previewCss: 'linear-gradient(135deg, #083344 0%, #0891b2 52%, #a5f3fc 100%)',
+  },
+  {
+    id: 'lg-fluted-reeds',
+    name: 'Sıvı Cam · Oluklu Cam',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 4, defaultColor: '#6366f1' },
+    previewCss: 'linear-gradient(135deg, #1e1b4b 0%, #6366f1 52%, #c7d2fe 100%)',
+  },
+  {
+    id: 'lg-prism-strata',
+    name: 'Sıvı Cam · Prizma Katman',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 5, defaultColor: '#7c3aed' },
+    previewCss: 'linear-gradient(135deg, #1e1036 0%, #7c3aed 52%, #ddd6fe 100%)',
+  },
+  {
+    id: 'lg-satin-silk',
+    name: 'Sıvı Cam · İpek Kıvrım',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 6, defaultColor: '#db2777' },
+    previewCss: 'linear-gradient(135deg, #2d0a1e 0%, #db2777 52%, #fbcfe8 100%)',
+  },
+  {
+    id: 'lg-caustic-ripples',
+    name: 'Sıvı Cam · Su Halkaları',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 7, defaultColor: '#0284c7' },
+    previewCss: 'linear-gradient(135deg, #082f49 0%, #0284c7 52%, #bae6fd 100%)',
+  },
+  {
+    id: 'lg-sweeping-arc',
+    name: 'Sıvı Cam · Kavisli Kalkan',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 8, defaultColor: '#059669' },
+    previewCss: 'linear-gradient(135deg, #052e16 0%, #059669 52%, #a7f3d0 100%)',
+  },
+  {
+    id: 'lg-diamond-facets',
+    name: 'Sıvı Cam · Elmas Faset',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 9, defaultColor: '#4f46e5' },
+    previewCss: 'linear-gradient(135deg, #17153b 0%, #4f46e5 52%, #a5b4fc 100%)',
+  },
+  {
+    id: 'lg-glass-veil',
+    name: 'Sıvı Cam · Tül Perde',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 10, defaultColor: '#9333ea' },
+    previewCss: 'linear-gradient(135deg, #220b38 0%, #9333ea 52%, #e9d5ff 100%)',
+  },
+  {
+    id: 'lg-optic-torus',
+    name: 'Sıvı Cam · Optik Halka',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 11, defaultColor: '#e11d48' },
+    previewCss: 'linear-gradient(135deg, #2d0712 0%, #e11d48 52%, #fecdd3 100%)',
+  },
+  {
+    id: 'lg-ocean-swell',
+    name: 'Sıvı Cam · Okyanus Dalgası',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 12, defaultColor: '#0d9488' },
+    previewCss: 'linear-gradient(135deg, #042f2e 0%, #0d9488 52%, #5eead4 100%)',
+  },
+  {
+    id: 'lg-brushed-prism',
+    name: 'Sıvı Cam · Fırçalı Prizma',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 13, defaultColor: '#475569' },
+    previewCss: 'linear-gradient(135deg, #0f172a 0%, #475569 52%, #cbd5e1 100%)',
+  },
+  {
+    id: 'lg-glacier-arch',
+    name: 'Sıvı Cam · Buzul Kemer',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 14, defaultColor: '#06b6d4' },
+    previewCss: 'linear-gradient(135deg, #083344 0%, #06b6d4 52%, #cffafe 100%)',
+  },
+  {
+    id: 'lg-helix-tunnel',
+    name: 'Sıvı Cam · Sarmal Tünel',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 15, defaultColor: '#8b5cf6' },
+    previewCss: 'linear-gradient(135deg, #1e1b4b 0%, #8b5cf6 52%, #ede9fe 100%)',
+  },
+  {
+    id: 'lg-liquid-mirror',
+    name: 'Sıvı Cam · Sıvı Ayna',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 16, defaultColor: '#1d4ed8' },
+    previewCss: 'linear-gradient(135deg, #0a1638 0%, #1d4ed8 52%, #bfdbfe 100%)',
+  },
+  {
+    id: 'lg-pleated-fan',
+    name: 'Sıvı Cam · Pileli Yelpaze',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 17, defaultColor: '#d97706' },
+    previewCss: 'linear-gradient(135deg, #271504 0%, #d97706 52%, #fde68a 100%)',
+  },
+  {
+    id: 'lg-canyon-refract',
+    name: 'Sıvı Cam · Kanyon Kırılma',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 18, defaultColor: '#ea580c' },
+    previewCss: 'linear-gradient(135deg, #291105 0%, #ea580c 52%, #fed7aa 100%)',
+  },
+  {
+    id: 'lg-floating-dome',
+    name: 'Sıvı Cam · Yüzen Kubbe',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 19, defaultColor: '#10b981' },
+    previewCss: 'linear-gradient(135deg, #06281e 0%, #10b981 52%, #a7f3d0 100%)',
+  },
+  {
+    id: 'lg-crystal-horizon',
+    name: 'Sıvı Cam · Kristal Ufuk',
+    category: 'glass',
+    isDarkSurface: 'auto',
+    glassDesign: { id: 20, defaultColor: '#3b82f6' },
+    previewCss: 'linear-gradient(135deg, #091532 0%, #3b82f6 52%, #dbeafe 100%)',
   },
 
   // --- SADE & TAM SİYAH - 6 ---

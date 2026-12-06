@@ -222,8 +222,11 @@ export const TopBar: React.FC<TopBarProps> = ({
 
         {/* Center: Desktop/Tablet Search Bar */}
         <div ref={containerRef} data-tour="search" className="hidden sm:block relative flex-1 max-w-xl">
-          <div className="relative flex items-center">
-            <Search className="w-4 h-4 text-[var(--text-secondary)] opacity-75 absolute left-3.5 pointer-events-none" />
+          <div
+            data-glow-box="true"
+            className="relative flex items-center rounded-xl no-hover-scale bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.12] focus-within:border-[var(--accent)] transition-colors"
+          >
+            <Search className="w-4 h-4 text-[var(--text-secondary)] opacity-75 absolute left-3.5 pointer-events-none z-10" />
             <input
               ref={inputRef}
               type="text"
@@ -234,14 +237,14 @@ export const TopBar: React.FC<TopBarProps> = ({
                 setFocused(true);
               }}
               placeholder="Ara: konu, kavram, formül, test..."
-              className="w-full h-10 pl-10 pr-14 rounded-xl text-sm glass-control bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.12] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/65 focus:outline-none focus:border-[var(--accent)] transition-colors"
+              className="w-full h-10 pl-10 pr-14 rounded-xl text-sm bg-transparent text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/65 focus:outline-none"
             />
             {searchQuery ? (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
                 aria-label="Aramayı temizle"
-                className="absolute right-2.5 p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="capsule-inner-btn absolute right-2.5 p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -292,6 +295,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <div
             data-tour="timer"
+            data-glow-box="true"
             className={`relative flex items-center h-8 sm:h-10 rounded-xl shrink-0 border glass-control overflow-hidden ${
               timerFinished
                 ? 'border-rose-500/80 bg-rose-500/15 shadow-[0_0_20px_-4px_rgba(244,63,94,0.55)]'
@@ -317,7 +321,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   ? `Çalışma Zamanlayıcısı · ${timerDisplay}`
                   : 'Çalışma Zamanlayıcısı (Pomodoro / Kronometre)'
               }
-              className={`flex items-center justify-center h-full shrink-0 ${
+              className={`capsule-inner-btn rounded-[11px] flex items-center justify-center h-full shrink-0 ${
                 timerHasActiveTime && !timerFinished ? 'px-2 sm:px-3' : 'w-[30px] sm:w-[38px]'
               }`}
             >
@@ -358,7 +362,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   transition={{ type: 'spring', stiffness: 360, damping: 28 }}
                   title="Süre doldu alarmını kapat"
                   aria-label="Süre doldu alarmını kapat"
-                  className="flex items-center gap-1.5 pr-1 sm:pr-1.5 h-8 sm:h-10 overflow-hidden whitespace-nowrap"
+                  className="capsule-inner-btn rounded-[11px] flex items-center gap-1.5 pr-1 sm:pr-1.5 h-8 sm:h-10 overflow-hidden whitespace-nowrap"
                 >
                   <span className="hidden sm:inline text-[11px] font-bold text-rose-600 dark:text-rose-300">
                     Süre Doldu

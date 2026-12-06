@@ -43,6 +43,7 @@ import {
   probeFramePerformance,
 } from './utils/gpuPerformance';
 import { initButtonPointerEffects } from './utils/buttonGlowTracker';
+import { renderLiquidGlassToCanvas } from './utils/liquidGlassRenderer';
 import { getWallpaperMatchedAccent } from './utils/wallpaperUtils';
 
 const THEME_STORAGE_KEY = 'dersnotu_lgs_theme_v1';
@@ -229,7 +230,8 @@ export default function App() {
           ? getWallpaperMatchedAccent(
               parsed.backgroundId,
               parsed.customWallpapers,
-              parsed.customBgColor
+              parsed.customBgColor,
+              parsed.customGlassColor
             )
           : parsed.accent || DEFAULT_THEME.accent;
         const lowMode =
@@ -427,7 +429,8 @@ export default function App() {
 
     const bgChanged =
       updated.backgroundId !== theme.backgroundId ||
-      updated.customBgColor !== theme.customBgColor;
+      updated.customBgColor !== theme.customBgColor ||
+      updated.customGlassColor !== theme.customGlassColor;
     const accentChangedManually =
       updated.accent.toLowerCase() !== theme.accent.toLowerCase() &&
       updated.autoAccentFromBg === theme.autoAccentFromBg &&
@@ -439,7 +442,8 @@ export default function App() {
       updated.accent = getWallpaperMatchedAccent(
         updated.backgroundId,
         updated.customWallpapers,
-        updated.customBgColor
+        updated.customBgColor,
+        updated.customGlassColor
       );
     }
 
@@ -679,6 +683,64 @@ export default function App() {
     theme.patternColor,
     theme.patternOpacity,
     theme.accent,
+  ]);
+
+  const glassCanvasRef = useRef<HTMLCanvasElement>(null);
+  const activeGlassDesign =
+    !theme.customBgColor && !activeCustomWallpaper ? activeBgPreset.glassDesign : undefined;
+  const activeGlassColor =
+    theme.customGlassColor ?? activeGlassDesign?.defaultColor ?? theme.accent;
+
+  // Render procedural 3D Liquid Glass shader once per change/resize (0% idle CPU/GPU)
+  useEffect(() => {
+    if (!activeGlassDesign) return;
+    const canvas = glassCanvasRef.current;
+    if (!canvas) return;
+
+    let rafId = 0;
+    let resizeTimer: number | undefined;
+
+    const draw = () => {
+      const scale = effectiveLowSystemMode
+        ? 0.5
+        : hardwareCapabilities.hasHardwareGpu
+        ? Math.min(window.devicePixelRatio || 1, 1.5)
+        : 0.75;
+      const w = Math.max(320, Math.round(window.innerWidth * scale));
+      const h = Math.max(240, Math.round(window.innerHeight * scale));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      renderLiquidGlassToCanvas(
+        canvas,
+        activeGlassDesign.id,
+        activeGlassColor,
+        effectiveDark
+      );
+    };
+
+    rafId = window.requestAnimationFrame(draw);
+
+    const onResize = () => {
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(() => {
+        rafId = window.requestAnimationFrame(draw);
+      }, 140);
+    };
+
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (resizeTimer) window.clearTimeout(resizeTimer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [
+    activeGlassDesign,
+    activeGlassColor,
+    effectiveDark,
+    effectiveLowSystemMode,
+    hardwareCapabilities.hasHardwareGpu,
   ]);
 
   const sidebarUnits = useMemo(() => {
@@ -948,6 +1010,36 @@ export default function App() {
           className="absolute inset-0"
           style={backdropConfig.baseStyle}
         />
+        {activeGlassDesign && (
+          <canvas
+            ref={glassCanvasRef}
+            className="absolute inset-0 w-full h-full"
+          />
+        )}
+        {theme.customGlassColor &&
+          !activeGlassDesign &&
+          !theme.customBgColor &&
+          activeBgPreset.id !== 'pure-black' && (
+            <>
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  backgroundColor: theme.customGlassColor,
+                  mixBlendMode: 'color',
+                  opacity: 0.85,
+                }}
+              />
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background: `radial-gradient(circle at 28% 24%, ${hexToRgba(
+                    theme.customGlassColor,
+                    effectiveDark ? 0.24 : 0.18
+                  )} 0%, transparent 62%)`,
+                }}
+              />
+            </>
+          )}
         {backdropConfig.hasPhoto && (
           <div
             className={`absolute inset-0 ${
@@ -958,7 +1050,7 @@ export default function App() {
         {backdropConfig.patternStyle && (
           <div className="absolute inset-0" style={backdropConfig.patternStyle} />
         )}
-        {backdropConfig.showOrbs && !effectiveLowSystemMode && (
+        {backdropConfig.showOrbs && !effectiveLowSystemMode && !activeGlassDesign && (
           <>
             <div
               className="absolute -top-36 -left-32 w-[540px] h-[540px] rounded-full opacity-45"

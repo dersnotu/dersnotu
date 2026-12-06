@@ -168,14 +168,20 @@ export const EnglishVocabSection: React.FC<EnglishVocabSectionProps> = ({
               type="button"
               onClick={() => void handleDownloadVocabPdf()}
               disabled={pdfDownloading}
-              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold liquid-glass-subtle border border-[var(--glass-border)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              aria-busy={pdfDownloading}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold liquid-glass-subtle border border-[var(--glass-border)] text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap shrink-0 disabled:opacity-75"
             >
               {pdfDownloading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <>
+                  <span>PDF Hazırlanıyor...</span>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                </>
               ) : (
-                <FileDown className="w-3.5 h-3.5 accent-text" />
+                <>
+                  <FileDown className="w-3.5 h-3.5 accent-text shrink-0" />
+                  <span>Kelime PDF İndir</span>
+                </>
               )}
-              <span>{pdfDownloading ? 'Hazırlanıyor...' : 'Kelime PDF İndir'}</span>
             </button>
           </div>
         </div>

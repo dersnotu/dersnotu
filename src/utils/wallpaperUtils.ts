@@ -118,8 +118,17 @@ function nearestAccentPreset(r: number, g: number, b: number): string {
 export function getWallpaperMatchedAccent(
   backgroundId: string | undefined,
   customWallpapers: CustomWallpaper[] | undefined,
-  customBgColor: string | undefined
+  customBgColor: string | undefined,
+  customGlassColor?: string | undefined
 ): string {
+  if (customGlassColor) {
+    const [r, g, b] = parseRgb(customGlassColor);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    if (max - min >= 18) return customGlassColor;
+    return '#6366f1';
+  }
+
   if (customBgColor) {
     const [r, g, b] = parseRgb(customBgColor);
     const max = Math.max(r, g, b);
@@ -140,6 +149,9 @@ export function getWallpaperMatchedAccent(
 
   const preset = BACKGROUNDS.find((b) => b.id === id);
   if (!preset) return '#6366f1';
+  if (preset.glassDesign?.defaultColor) {
+    return preset.glassDesign.defaultColor;
+  }
   return '#6366f1';
 }
 
