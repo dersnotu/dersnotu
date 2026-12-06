@@ -84,6 +84,11 @@
     font-variant-numeric: tabular-nums;
     line-height: 1.55;
   }
+
+  button:not(:disabled),
+  [role="switch"]:not(:disabled) {
+    position: relative;
+  }
 }
 
 .tabular-nums {
@@ -447,11 +452,24 @@ canvas,
   animation: glassPanelEnter 200ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Lightweight tactile feedback: zero heavy scale/shadow thrashing on long lists */
+@keyframes btnHoverExpandBlur {
+  0% {
+    filter: blur(0px);
+  }
+  38% {
+    filter: blur(0.6px);
+  }
+  100% {
+    filter: blur(0px);
+  }
+}
+
+/* Lightweight tactile feedback: zero scale/blur thrashing on touch or low-system devices */
 button:not(:disabled),
 [role="switch"]:not(:disabled) {
   touch-action: manipulation;
   transition:
+    scale 210ms cubic-bezier(0.22, 1.25, 0.36, 1),
     background-color 150ms ease,
     border-color 150ms ease,
     color 150ms ease,
@@ -459,23 +477,98 @@ button:not(:disabled),
 }
 
 .glass-control:not(:disabled) {
-  will-change: transform;
   transition:
-    transform 200ms cubic-bezier(0.22, 1.3, 0.36, 1),
+    scale 210ms cubic-bezier(0.22, 1.3, 0.36, 1),
     background-color 150ms ease,
     border-color 150ms ease,
     color 150ms ease;
 }
 
-@media (hover: hover) {
-  .glass-control:not(:disabled):hover {
-    transform: translate3d(0, 0, 0) scale(1.04);
-  }
+/* Mouse-only proximity edge glow (ONLY when cursor is on or within 28px of the button) */
+html[data-input-device="mouse"]:not(.low-system-mode) :where(button:not(:disabled), [role="switch"]:not(:disabled))[data-edge-glow="true"] {
+  isolation: isolate;
 }
 
-.glass-control:not(:disabled):active {
-  transform: translate3d(0, 0, 0) scale(0.96);
+html[data-input-device="mouse"]:not(.low-system-mode) :where(button:not(:disabled), [role="switch"]:not(:disabled))[data-edge-glow="true"]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: var(--btn-glow-opacity, 0);
+  background: radial-gradient(
+    96px circle at var(--btn-glow-x, 50%) var(--btn-glow-y, 50%),
+    color-mix(in srgb, var(--accent) 42%, white) 0%,
+    var(--accent) 40%,
+    transparent 74%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  transition: opacity 150ms ease;
+}
+
+html.dark[data-input-device="mouse"]:not(.low-system-mode) :where(button:not(:disabled), [role="switch"]:not(:disabled))[data-edge-glow="true"]::before {
+  background: radial-gradient(
+    96px circle at var(--btn-glow-x, 50%) var(--btn-glow-y, 50%),
+    rgba(255, 255, 255, 0.96) 0%,
+    var(--accent) 44%,
+    transparent 76%
+  );
+}
+
+/* Soft frosted expansion halo + kinetic blur ONLY when a real mouse cursor hovers */
+html[data-input-device="mouse"]:not(.low-system-mode) :where(button:not(:disabled), [role="switch"]:not(:disabled))::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0;
+  background: radial-gradient(
+    115px circle at var(--btn-glow-x, 50%) var(--btn-glow-y, 50%),
+    var(--accent-glow) 0%,
+    var(--accent-soft) 45%,
+    transparent 80%
+  );
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  filter: blur(6px);
+  transform: scale(0.95);
+  transition:
+    opacity 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 230ms cubic-bezier(0.22, 1.25, 0.36, 1);
+}
+
+html[data-input-device="mouse"]:not(.low-system-mode) :where(button:not(:disabled), [role="switch"]:not(:disabled)):hover {
+  isolation: isolate;
+  scale: var(--btn-hover-scale, 1.026);
+  animation: btnHoverExpandBlur 230ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-input-device="mouse"]:not(.low-system-mode) .glass-control:not(:disabled):hover {
+  scale: var(--btn-hover-scale, 1.04);
+}
+
+html[data-input-device="mouse"]:not(.low-system-mode) :where(button:not(:disabled), [role="switch"]:not(:disabled)):hover::after {
+  opacity: 0.92;
+  transform: scale(1.03);
+}
+
+html[data-input-device="mouse"]:not(.low-system-mode) :where(button:not(:disabled), [role="switch"]:not(:disabled)):active {
+  scale: 0.968;
   transition-duration: 90ms;
+}
+
+.low-system-mode button::before,
+.low-system-mode button::after,
+.low-system-mode [role="switch"]::before,
+.low-system-mode [role="switch"]::after {
+  display: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

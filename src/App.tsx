@@ -42,6 +42,7 @@ import {
   HardwareCapabilities,
   probeFramePerformance,
 } from './utils/gpuPerformance';
+import { initButtonPointerEffects } from './utils/buttonGlowTracker';
 import { getWallpaperMatchedAccent } from './utils/wallpaperUtils';
 
 const THEME_STORAGE_KEY = 'dersnotu_lgs_theme_v1';
@@ -368,6 +369,11 @@ export default function App() {
       : theme.lowSystemMode === 'off'
       ? false
       : autoLowSystem;
+
+  // Track real mouse pointer proximity for button edge glow & input-device gating
+  useEffect(() => {
+    return initButtonPointerEffects(() => effectiveLowSystemMode);
+  }, [effectiveLowSystemMode]);
 
   // Listen to device color-scheme changes
   useEffect(() => {
