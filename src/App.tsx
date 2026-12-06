@@ -4,6 +4,8 @@ import { AboutModal } from './components/AboutModal';
 import { AiTutorWidget } from './components/AiTutorWidget';
 import { DashboardOverview } from './components/DashboardOverview';
 import { GuidedTour } from './components/GuidedTour';
+import { LgsPastExamsView } from './components/LgsPastExamsView';
+import { StudyScheduleView } from './components/StudyScheduleView';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { resetPomodoroStorage } from './components/PomodoroPlayer';
 import { ActiveQuizSession, QuizCompletionMeta, QuizModal } from './components/QuizModal';
@@ -37,10 +39,14 @@ import {
   UserOnboardingState,
   UserProgress,
 } from './types/curriculum';
+import { LgsExamSection } from './types/pastExams';
 import {
+  clearFirstVisitFpsResult,
   detectHardwareCapabilities,
+  FirstVisitFpsResult,
   HardwareCapabilities,
-  probeFramePerformance,
+  probeFirstVisitFps,
+  readFirstVisitFpsResult,
 } from './utils/gpuPerformance';
 import { initButtonPointerEffects } from './utils/buttonGlowTracker';
 import { renderLiquidGlassToCanvas } from './utils/liquidGlassRenderer';
@@ -258,7 +264,10 @@ export default function App() {
   const [hardwareCapabilities] = useState<HardwareCapabilities>(() =>
     detectHardwareCapabilities()
   );
-  const [autoSlowDetected, setAutoSlowDetected] = useState(false);
+  const [firstVisitFps, setFirstVisitFps] = useState<FirstVisitFpsResult | null>(() =>
+    readFirstVisitFpsResult()
+  );
+  const [setupIntroDone, setSetupIntroDone] = useState(false);
 
   const [progress, setProgress] = useState<UserProgress>(() => {
     try {
@@ -281,6 +290,9 @@ export default function App() {
 
   const [activeSubject, setActiveSubject] = useState<SubjectId | 'all'>('all');
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
+  const [pastExamsOpen, setPastExamsOpen] = useState(false);
+  const [studyScheduleOpen, setStudyScheduleOpen] = useState(false);
+  const [pastExamsSection, setPastExamsSection] = useState<LgsExamSection | 'all'>('all');
   const [catalogViewOpen, setCatalogViewOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [unitFilter, setUnitFilter] = useState('all');
@@ -358,13 +370,27 @@ export default function App() {
     timerSoundRef.current = theme.timerSoundId ?? 'crystal';
   }, [theme.timerSoundId]);
 
-  // Probe runtime frame pacing once after mount when lowSystemMode is in auto mode
+  // Measure FPS once on first entry / initial setup for phones & tablets (<50 FPS -> Low System Mode)
   useEffect(() => {
+    if (!hardwareCapabilities.isMobileOrTablet) return;
     if (hardwareCapabilities.shouldAutoLowSystem || theme.lowSystemMode !== 'auto') return;
-    return probeFramePerformance(() => setAutoSlowDetected(true));
-  }, [hardwareCapabilities.shouldAutoLowSystem, theme.lowSystemMode]);
+    if (firstVisitFps !== null) return;
+    if (setupOpen && !setupIntroDone) return;
 
-  const autoLowSystem = hardwareCapabilities.shouldAutoLowSystem || autoSlowDetected;
+    return probeFirstVisitFps((result) => {
+      setFirstVisitFps(result);
+    });
+  }, [
+    hardwareCapabilities.isMobileOrTablet,
+    hardwareCapabilities.shouldAutoLowSystem,
+    theme.lowSystemMode,
+    firstVisitFps,
+    setupOpen,
+    setupIntroDone,
+  ]);
+
+  const autoLowSystem =
+    hardwareCapabilities.shouldAutoLowSystem || Boolean(firstVisitFps?.lowSystemTriggered);
   const effectiveLowSystemMode =
     theme.lowSystemMode === 'on'
       ? true
@@ -753,6 +779,8 @@ export default function App() {
   }, [selectedTopicId]);
 
   const handleSelectSubject = (subject: SubjectId | 'all') => {
+    setPastExamsOpen(false);
+    setStudyScheduleOpen(false);
     setActiveSubject(subject);
     setUnitFilter('all');
     setCatalogViewOpen(false);
@@ -768,10 +796,33 @@ export default function App() {
   };
 
   const handleSelectTopic = (topic: TopicUnit) => {
+    setPastExamsOpen(false);
+    setStudyScheduleOpen(false);
     setActiveSubject(topic.subjectId);
     setSelectedTopicId(topic.id);
     setUnitFilter('all');
     setCatalogViewOpen(false);
+    window.scrollTo({ top: 0, behavior: effectiveLowSystemMode ? 'auto' : 'smooth' });
+  };
+
+  const handleOpenPastExams = (section: LgsExamSection | 'all' = 'all') => {
+    setPastExamsSection(section);
+    setPastExamsOpen(true);
+    setStudyScheduleOpen(false);
+    setActiveSubject('all');
+    setSelectedTopicId(null);
+    setCatalogViewOpen(false);
+    setDrawerOpen(false);
+    window.scrollTo({ top: 0, behavior: effectiveLowSystemMode ? 'auto' : 'smooth' });
+  };
+
+  const handleOpenStudySchedule = () => {
+    setStudyScheduleOpen(true);
+    setPastExamsOpen(false);
+    setActiveSubject('all');
+    setSelectedTopicId(null);
+    setCatalogViewOpen(false);
+    setDrawerOpen(false);
     window.scrollTo({ top: 0, behavior: effectiveLowSystemMode ? 'auto' : 'smooth' });
   };
 
@@ -1082,6 +1133,8 @@ export default function App() {
           onOpenAbout={() => setAboutOpen(true)}
           onOpenTimer={() => setTimerOpen(true)}
           onOpenWhiteboard={() => setWhiteboardOpen(true)}
+          studyScheduleOpen={studyScheduleOpen}
+          onOpenStudySchedule={handleOpenStudySchedule}
           timerRunning={timer.isRunning}
           timerHasActiveTime={timerHasActiveTime}
           timerFinished={timer.justFinished}
@@ -1101,6 +1154,10 @@ export default function App() {
           activeSubject={activeSubject}
           onSelectSubject={handleSelectSubject}
           selectedTopicId={selectedTopicId}
+          pastExamsOpen={pastExamsOpen}
+          onOpenPastExams={() => handleOpenPastExams('all')}
+          studyScheduleOpen={studyScheduleOpen}
+          onOpenStudySchedule={handleOpenStudySchedule}
           units={sidebarUnits}
           completedTopicIds={progress.completedTopicIds}
           favoriteTopicIds={progress.favoriteTopicIds}
@@ -1121,7 +1178,7 @@ export default function App() {
 
         <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-10 py-4 sm:py-8 pb-24 sm:pb-16 flex flex-col">
           <div className="flex-1">
-            {activeSubject !== 'all' && selectedTopic && (
+            {!pastExamsOpen && !studyScheduleOpen && activeSubject !== 'all' && selectedTopic && (
               <SubjectCatalogBar
                 subjectId={activeSubject}
                 units={getUnitsBySubject(activeSubject)}
@@ -1137,7 +1194,21 @@ export default function App() {
               />
             )}
 
-            {selectedTopic ? (
+            {studyScheduleOpen ? (
+              <StudyScheduleView
+                onGoHome={() => setStudyScheduleOpen(false)}
+                onSelectTopic={(top) => {
+                  setStudyScheduleOpen(false);
+                  handleSelectTopic(top);
+                }}
+              />
+            ) : pastExamsOpen ? (
+              <LgsPastExamsView
+                initialSection={pastExamsSection}
+                onGoHome={() => handleSelectSubject('all')}
+                onOpenWhiteboard={() => setWhiteboardOpen(true)}
+              />
+            ) : selectedTopic ? (
               <TopicContent
                 topic={selectedTopic}
                 subjectUnits={getUnitsBySubject(selectedTopic.subjectId)}
@@ -1176,6 +1247,7 @@ export default function App() {
                 onSelectTopic={handleSelectTopic}
                 onStartMixedQuiz={handleStartMixedQuiz}
                 onOpenWhiteboard={() => setWhiteboardOpen(true)}
+                onOpenPastExams={handleOpenPastExams}
               />
             )}
           </div>
@@ -1274,6 +1346,7 @@ export default function App() {
         theme={theme}
         resolvedDark={effectiveDark}
         hardwareCapabilities={hardwareCapabilities}
+        firstVisitFps={firstVisitFps}
         autoLowSystem={autoLowSystem}
         effectiveLowSystemMode={effectiveLowSystemMode}
         onChangeTheme={handleChangeTheme}
@@ -1289,20 +1362,27 @@ export default function App() {
             localStorage.removeItem(TIMER_STORAGE_KEY);
             localStorage.removeItem(ONBOARDING_STORAGE_KEY);
             resetPomodoroStorage();
+            clearFirstVisitFpsResult();
           } catch {
             // ignore
           }
           setTheme(DEFAULT_THEME);
           setProgress(createDefaultProgress());
+          setFirstVisitFps(null);
+          setSetupIntroDone(false);
           setActiveSubject('all');
           setSelectedTopicId(null);
+          setPastExamsOpen(false);
           setDrawerOpen(false);
           setTourOpen(false);
           setOnboarding({ completed: false, studentName: '' });
           setSetupOpen(true);
         }}
         onReplayTour={() => setTourOpen(true)}
-        onReplaySetup={() => setSetupOpen(true)}
+        onReplaySetup={() => {
+          setSetupIntroDone(false);
+          setSetupOpen(true);
+        }}
       />
 
       <OnboardingFlow
@@ -1311,6 +1391,7 @@ export default function App() {
         resolvedDark={effectiveDark}
         dailyGoal={progress.dailyGoal}
         initialName={onboarding.studentName}
+        onIntroComplete={() => setSetupIntroDone(true)}
         onChangeTheme={handleChangeTheme}
         onChangeDailyGoal={(goal) =>
           setProgress((prev) => ({ ...prev, dailyGoal: goal }))

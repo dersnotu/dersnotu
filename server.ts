@@ -186,6 +186,60 @@ interface TopicContextInput {
   formulas?: string[];
 }
 
+interface LgsQuestionContextInput {
+  year: number;
+  subjectName: string;
+  questionNumber: number;
+  kazanim?: string;
+  passage?: string;
+  visualDescription?: string;
+  question: string;
+  options: string[];
+}
+
+const DAILY_LGS_SOLVE_LIMIT = 120;
+const lgsSolveQuotaStore = new Map<string, DeviceQuotaRecord>();
+
+function reserveLgsSolveQuota(deviceId: string): boolean {
+  const today = getTurkeyDateString();
+  if (lgsSolveQuotaStore.size > 4000) {
+    for (const [key, rec] of lgsSolveQuotaStore.entries()) {
+      if (rec.date !== today) lgsSolveQuotaStore.delete(key);
+    }
+  }
+  const current = lgsSolveQuotaStore.get(deviceId);
+  const used = current && current.date === today ? current.used : 0;
+  if (used >= DAILY_LGS_SOLVE_LIMIT) return false;
+  lgsSolveQuotaStore.set(deviceId, { date: today, used: used + 1 });
+  return true;
+}
+
+function refundLgsSolveQuota(deviceId: string): void {
+  const today = getTurkeyDateString();
+  const current = lgsSolveQuotaStore.get(deviceId);
+  if (current && current.date === today && current.used > 0) {
+    lgsSolveQuotaStore.set(deviceId, { date: today, used: current.used - 1 });
+  }
+}
+
+function buildLgsSolveSystemInstruction(ctx?: LgsQuestionContextInput): string {
+  const lines = [
+    'Sen 8. sınıf LGS öğrencilerine çıkmış soruları çözen uzman ve net anlatımlı bir LGS öğretmenisin.',
+    'Tüm açıklamaları açık, anlaşılır ve sade Türkçe ile yaz.',
+    'Çözüm açıklaman kısa ve net olsun: en fazla 3-5 kısa cümle veya kısa adım kullan, gereksiz giriş/sohbet cümlesi ekleme.',
+    'Matematik ve fen ifadelerini düz okunabilir metinle (örneğin a², √25 = 5, 2⁻³, x = 12) yaz; karmaşık LaTeX sözdizimi kullanma.',
+    'Açıklamanın sonunda doğru seçeneği açıkça belirt (örneğin: "Doğru cevap: B seçeneğidir.").',
+  ];
+  if (ctx) {
+    lines.push(
+      '',
+      `Soru Bilgisi: ${ctx.year} LGS · ${ctx.subjectName} · Soru ${ctx.questionNumber}`,
+      ctx.kazanim ? `Kazanım: ${ctx.kazanim}` : ''
+    );
+  }
+  return lines.filter(Boolean).join('\n');
+}
+
 function buildSystemInstruction(topicContext?: TopicContextInput): string {
   const baseLines = [
     'Sen 8. sınıf LGS öğrencilerine tüm derslerde (Matematik, Fen Bilimleri, Türkçe, T.C. İnkılap Tarihi, Din Kültürü ve Ahlak Bilgisi, İngilizce) yardımcı olan sabırlı, net ve motive edici bir LGS çalışma asistanısın.',
@@ -330,8 +384,12 @@ async function startServer() {
     const body = req.body as {
       messages?: unknown;
       topicContext?: TopicContextInput;
+      lgsContext?: LgsQuestionContextInput;
+      purpose?: 'tutor' | 'lgs-solve';
       stream?: boolean;
     };
+
+    const isLgsSolve = body?.purpose === 'lgs-solve';
 
     if (!Array.isArray(body?.messages) || body.messages.length === 0) {
       res.status(400).json({ error: 'Geçerli bir mesaj listesi gönderilmelidir.' });
@@ -357,28 +415,50 @@ async function startServer() {
     const firstUserIdx = sanitizedMessages.findIndex((m) => m.role === 'user');
     const normalized = firstUserIdx >= 0 ? sanitizedMessages.slice(firstUserIdx) : sanitizedMessages;
 
+    const maxPromptChars = isLgsSolve ? 4500 : 2000;
     const contents = normalized.map((m) => ({
       role: m.role === 'assistant' ? ('model' as const) : ('user' as const),
-      parts: [{ text: m.text.slice(0, 2000) }],
+      parts: [{ text: m.text.slice(0, maxPromptChars) }],
     }));
 
-    const reservation = reserveDeviceQuota(deviceId);
-    if (!reservation.allowed) {
-      res.status(429).json({
-        error:
-          'Bu cihaz için günlük 15 yapay zeka soru hakkın doldu. Yarın yeni 15 soru hakkıyla devam edebilirsin.',
-        quotaExceeded: true,
-        quota: reservation.quota,
-      });
-      return;
+    if (isLgsSolve) {
+      if (!reserveLgsSolveQuota(deviceId)) {
+        res.status(429).json({
+          error:
+            'Bu cihaz için günlük LGS soru çözüm limiti doldu. Yarın yeni hakla devam edebilirsin.',
+          quotaExceeded: true,
+        });
+        return;
+      }
+    } else {
+      const reservation = reserveDeviceQuota(deviceId);
+      if (!reservation.allowed) {
+        res.status(429).json({
+          error:
+            'Bu cihaz için günlük 15 yapay zeka soru hakkın doldu. Yarın yeni 15 soru hakkıyla devam edebilirsin.',
+          quotaExceeded: true,
+          quota: reservation.quota,
+        });
+        return;
+      }
     }
+
+    const refundActiveQuota = (): DeviceQuotaStatus => {
+      if (isLgsSolve) {
+        refundLgsSolveQuota(deviceId);
+        return getDeviceQuota(deviceId);
+      }
+      return refundDeviceQuota(deviceId);
+    };
 
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
 
-    const systemInstruction = buildSystemInstruction(body.topicContext);
+    const systemInstruction = isLgsSolve
+      ? buildLgsSolveSystemInstruction(body.lgsContext)
+      : buildSystemInstruction(body.topicContext);
     const wantsStream = Boolean(body.stream);
 
     if (wantsStream) {
@@ -473,7 +553,7 @@ async function startServer() {
 
             if (clientClosed) {
               if (!accumulated.trim()) {
-                refundDeviceQuota(deviceId);
+                refundActiveQuota();
               }
               return;
             }
@@ -494,7 +574,7 @@ async function startServer() {
 
             if (clientClosed) {
               if (!accumulated.trim()) {
-                refundDeviceQuota(deviceId);
+                refundActiveQuota();
               }
               return;
             }
@@ -529,7 +609,7 @@ async function startServer() {
               continue;
             }
 
-            const updatedQuota = refundDeviceQuota(deviceId);
+            const updatedQuota = refundActiveQuota();
             res.write(
               `data: ${JSON.stringify({
                 error: isAbort
@@ -543,7 +623,7 @@ async function startServer() {
           }
         }
 
-        const updatedQuota = refundDeviceQuota(deviceId);
+        const updatedQuota = refundActiveQuota();
         const fallbackInfo = extractApiErrorInfo(lastErr);
         res.write(
           `data: ${JSON.stringify({ error: fallbackInfo.message, quota: updatedQuota })}\n\n`
@@ -587,7 +667,7 @@ async function startServer() {
 
         const reply = response.text?.trim();
         if (!reply) {
-          const updatedQuota = refundDeviceQuota(deviceId);
+          const updatedQuota = refundActiveQuota();
           res.status(502).json({
             error: 'Yapay zeka boş yanıt döndürdü. Lütfen sorunuzu farklı şekilde tekrar sorun.',
             quota: updatedQuota,
@@ -620,7 +700,7 @@ async function startServer() {
           continue;
         }
 
-        const updatedQuota = refundDeviceQuota(deviceId);
+        const updatedQuota = refundActiveQuota();
         res.status(isAbort ? 504 : info.status).json({
           error: isAbort
             ? 'Yapay zeka yanıt süresi zaman aşımına uğradı. Lütfen tekrar deneyin.'
@@ -631,7 +711,7 @@ async function startServer() {
       }
     }
 
-    const updatedQuota = refundDeviceQuota(deviceId);
+    const updatedQuota = refundActiveQuota();
     const fallbackInfo = extractApiErrorInfo(lastErr);
     res.status(fallbackInfo.status).json({ error: fallbackInfo.message, quota: updatedQuota });
   });

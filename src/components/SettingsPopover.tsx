@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { BACKGROUNDS, BackgroundCategory } from '../data/backgrounds';
 import { CustomWallpaper, ThemeSettings } from '../types/curriculum';
-import { HardwareCapabilities } from '../utils/gpuPerformance';
+import { FirstVisitFpsResult, HardwareCapabilities } from '../utils/gpuPerformance';
 import { playTimerChime, TIMER_SOUNDS } from '../utils/timerSounds';
 import {
   probeImageUrlMetadata,
@@ -84,6 +84,7 @@ interface SettingsPopoverProps {
   theme: ThemeSettings;
   resolvedDark: boolean;
   hardwareCapabilities?: HardwareCapabilities;
+  firstVisitFps?: FirstVisitFpsResult | null;
   autoLowSystem?: boolean;
   effectiveLowSystemMode?: boolean;
   onChangeTheme: (next: ThemeSettings) => void;
@@ -101,6 +102,7 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
   theme,
   resolvedDark,
   hardwareCapabilities,
+  firstVisitFps,
   autoLowSystem = false,
   effectiveLowSystemMode = false,
   onChangeTheme,
@@ -536,7 +538,11 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                           <span className="font-semibold px-1.5 py-0.5 rounded-md accent-bg">
                             {lowModeSetting === 'auto'
                               ? autoLowSystem
-                                ? 'Oto: Açık'
+                                ? firstVisitFps?.lowSystemTriggered
+                                  ? `Oto: Açık (${firstVisitFps.fps} FPS)`
+                                  : 'Oto: Açık'
+                                : firstVisitFps
+                                ? `Oto: Akıcı (${firstVisitFps.fps} FPS)`
                                 : 'Oto: GPU Akıcı'
                               : lowModeSetting === 'on'
                               ? 'Elle: Açık'

@@ -27,6 +27,8 @@ interface TopBarProps {
   onOpenAbout: () => void;
   onOpenTimer: () => void;
   onOpenWhiteboard: () => void;
+  studyScheduleOpen?: boolean;
+  onOpenStudySchedule: () => void;
   timerRunning: boolean;
   timerHasActiveTime: boolean;
   timerFinished: boolean;
@@ -45,6 +47,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenAbout,
   onOpenTimer,
   onOpenWhiteboard,
+  studyScheduleOpen,
+  onOpenStudySchedule,
   timerRunning,
   timerHasActiveTime,
   timerFinished,
@@ -289,6 +293,29 @@ export const TopBar: React.FC<TopBarProps> = ({
             className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl glass-control bg-black/[0.04] dark:bg-white/[0.06] border border-black/[0.08] dark:border-white/[0.12] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors shrink-0"
           >
             <PenTool className="w-4 h-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenStudySchedule}
+            aria-label="Ders Programı"
+            title="Etkileşimli Ders Programı"
+            className={`flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl glass-control border transition-colors shrink-0 ${
+              studyScheduleOpen
+                ? 'accent-bg border-transparent shadow-sm'
+                : 'bg-black/[0.04] dark:bg-white/[0.06] border-black/[0.08] dark:border-white/[0.12] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="w-4 h-4 fill-none stroke-current stroke-2 stroke-linecap-round stroke-linejoin-round"
+            >
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+              <path d="M9 15l2 2 4-4" />
+            </svg>
           </button>
 
           <PomodoroPlayer />

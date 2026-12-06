@@ -39,6 +39,7 @@ interface OnboardingFlowProps {
     discoverySource: string;
     startTour: boolean;
   }) => void;
+  onIntroComplete?: () => void;
 }
 
 type IntroPhase = 'center' | 'split' | 'fly-corner' | 'done';
@@ -53,6 +54,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   onChangeTheme,
   onChangeDailyGoal,
   onFinish,
+  onIntroComplete,
 }) => {
   const [introPhase, setIntroPhase] = useState<IntroPhase>('center');
   const [step, setStep] = useState<SetupStep>('welcome');
@@ -77,6 +79,12 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
       window.clearTimeout(t3);
     };
   }, [isOpen, initialName]);
+
+  useEffect(() => {
+    if (isOpen && introPhase === 'done') {
+      onIntroComplete?.();
+    }
+  }, [isOpen, introPhase, onIntroComplete]);
 
   if (!isOpen) return null;
 

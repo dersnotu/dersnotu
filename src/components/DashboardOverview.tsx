@@ -1,5 +1,13 @@
 import React from 'react';
-import { ArrowRight, Bookmark, CheckCircle2, PenTool, Play, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  Bookmark,
+  BookOpenCheck,
+  CheckCircle2,
+  PenTool,
+  Play,
+  Sparkles,
+} from 'lucide-react';
 import {
   ALL_UNITS,
   getOverallSuccessStats,
@@ -9,6 +17,7 @@ import {
 } from '../data/curriculum';
 import { SUBJECTS } from '../data/subjects';
 import { QuizScoreRecord, SubjectId, TopicUnit } from '../types/curriculum';
+import { LgsExamSection } from '../types/pastExams';
 import { SubjectIcon } from './SubjectIcons';
 
 interface DashboardOverviewProps {
@@ -22,6 +31,7 @@ interface DashboardOverviewProps {
   onSelectTopic: (topic: TopicUnit) => void;
   onStartMixedQuiz: (subjectId?: SubjectId) => void;
   onOpenWhiteboard: () => void;
+  onOpenPastExams: (section?: LgsExamSection | 'all') => void;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
@@ -35,6 +45,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onSelectTopic,
   onStartMixedQuiz,
   onOpenWhiteboard,
+  onOpenPastExams,
 }) => {
   const totalTopics = ALL_UNITS.length;
   const completedCount = completedTopicIds.length;
@@ -102,6 +113,48 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               </span>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Featured LGS Çıkmış Sorular Section */}
+      <section className="rounded-3xl liquid-glass p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-[var(--accent)]/30">
+        <div className="space-y-1.5 max-w-2xl">
+          <div className="text-xs font-medium text-[var(--text-secondary)]">
+            LGS Çıkmış Sorular · 2021–2026 Hazır (540 Soru) · Yapay Zeka Çözümlü
+          </div>
+          <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)]">
+            LGS Çıkmış Sorular ve Adım Adım AI Çözümleri
+          </h2>
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+            2021’den 2026’ya kadar tüm yılların Sayısal (Matematik, Fen Bilimleri) ve Sözel (Türkçe,
+            İnkılap, Din Kültürü, İngilizce) bölümlerinden toplam 540 özgün soruyu çöz, takıldığın
+            her sorunun altında yapay zeka çözümünü incele.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => onOpenPastExams('all')}
+            className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold accent-bg shadow-sm whitespace-nowrap"
+          >
+            <BookOpenCheck className="w-4 h-4 shrink-0" />
+            <span>LGS Çıkmış Sorular Çöz</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenPastExams('sayisal')}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold liquid-glass-subtle text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
+          >
+            <span>Sayısal (40/Yıl)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenPastExams('sozel')}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold liquid-glass-subtle text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
+          >
+            <span>Sözel (50/Yıl)</span>
+          </button>
         </div>
       </section>
 

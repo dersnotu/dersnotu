@@ -3,6 +3,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
   BookmarkCheck,
+  BookOpenCheck,
+  CalendarCheck,
   CheckCircle2,
   Filter,
   Rocket,
@@ -34,6 +36,10 @@ interface SidebarProps {
   activeSubject: SubjectId | 'all';
   onSelectSubject: (subject: SubjectId | 'all') => void;
   selectedTopicId: string | null;
+  pastExamsOpen?: boolean;
+  onOpenPastExams: () => void;
+  studyScheduleOpen?: boolean;
+  onOpenStudySchedule: () => void;
   units: TopicUnit[];
   completedTopicIds: string[];
   favoriteTopicIds: string[];
@@ -56,6 +62,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeSubject,
   onSelectSubject,
   selectedTopicId,
+  pastExamsOpen,
+  onOpenPastExams,
+  studyScheduleOpen,
+  onOpenStudySchedule,
   units,
   completedTopicIds,
   favoriteTopicIds,
@@ -207,6 +217,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </button>
           </div>
         </div>
+
+        {/* 2026 LGS Çıkmış Sorular Hızlı Erişim */}
+        <button
+          type="button"
+          onClick={() => {
+            onOpenPastExams();
+            onClose();
+          }}
+          className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
+            pastExamsOpen
+              ? 'accent-bg border-transparent shadow-sm'
+              : 'liquid-glass-subtle text-[var(--text-primary)] hover:border-[var(--accent)]'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            <BookOpenCheck className="w-4 h-4 shrink-0" />
+            <span>LGS Çıkmış Sorular</span>
+          </span>
+          <span className={`text-[10px] tabular-nums ${pastExamsOpen ? 'opacity-90' : 'text-[var(--text-secondary)]'}`}>
+            2021–2026 · 540 Soru
+          </span>
+        </button>
+
+        {/* Ders Programı Hızlı Erişim */}
+        <button
+          type="button"
+          onClick={() => {
+            onOpenStudySchedule?.();
+            onClose();
+          }}
+          className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
+            studyScheduleOpen
+              ? 'accent-bg border-transparent shadow-sm'
+              : 'liquid-glass-subtle text-[var(--text-primary)] hover:border-[var(--accent)]'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            <CalendarCheck className="w-4 h-4 shrink-0" />
+            <span>Ders Programı</span>
+          </span>
+          <span className={`text-[10px] tabular-nums ${studyScheduleOpen ? 'opacity-90' : 'text-[var(--text-secondary)]'}`}>
+            Haftalık Plan
+          </span>
+        </button>
 
         {/* Ders Seçici (Üst ders çubuğu kaldırıldığı için her zaman erişilebilir) */}
         <GlassSelect

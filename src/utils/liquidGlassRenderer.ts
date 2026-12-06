@@ -162,12 +162,12 @@ void main() {
   vec3 L1 = normalize(vec3(-0.6, 0.72, 0.85));
   vec3 L2 = normalize(vec3(0.7, -0.45, 0.65));
 
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+  float fresnel = pow(max(1.0 - clamp(dot(N, V), 0.0, 1.0), 0.0001), 2.6);
   float diff = max(dot(N, L1), 0.0) * 0.65 + max(dot(N, L2), 0.0) * 0.35;
   vec3 H1 = normalize(L1 + V);
   vec3 H2 = normalize(L2 + V);
-  float spec1 = pow(max(dot(N, H1), 0.0), 42.0);
-  float spec2 = pow(max(dot(N, H2), 0.0), 24.0);
+  float spec1 = pow(max(dot(N, H1), 0.0001), 42.0);
+  float spec2 = pow(max(dot(N, H2), 0.0001), 24.0);
 
   // Subtle contour ribbon edge highlight (reproduces crisp bright liquid glass edge lines)
   float contourA = smoothstep(0.055, 0.0, abs(fract(h0 * 2.2) - 0.5));
@@ -354,7 +354,7 @@ export function renderLiquidGlassToCanvas(
 ) {
   const [r, g, b] = hexToRgbNorm(colorHex);
   const glState = initWebGl(canvas);
-  if (glState) {
+  if (glState && !glState.gl.isContextLost()) {
     const { gl, program, uRes, uColor, uDark, uDesign, vao } = glState;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.useProgram(program);
@@ -367,6 +367,9 @@ export function renderLiquidGlassToCanvas(
     return;
   }
 
+  if (glState && glState.gl.isContextLost()) {
+    glCache.delete(canvas);
+  }
   drawCanvas2dFallback(canvas, designId, colorHex, isDark);
 }
 
