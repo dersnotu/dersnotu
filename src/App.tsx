@@ -4,8 +4,14 @@ import { AboutModal } from './components/AboutModal';
 import { AiTutorWidget } from './components/AiTutorWidget';
 import { DashboardOverview } from './components/DashboardOverview';
 import { GuidedTour } from './components/GuidedTour';
+import { Clock, Pause, Play, X } from 'lucide-react';
 import { LgsPastExamsView } from './components/LgsPastExamsView';
-import { StudyScheduleView } from './components/StudyScheduleView';
+import {
+  StudyScheduleView,
+  STUDY_SCHEDULE_STORAGE_KEY,
+  STUDY_SCHEDULE_EVENT_NAME,
+} from './components/StudyScheduleView';
+import { StudyEvent } from './types/studySchedule';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { resetPomodoroStorage } from './components/PomodoroPlayer';
 import { ActiveQuizSession, QuizCompletionMeta, QuizModal } from './components/QuizModal';
@@ -292,6 +298,34 @@ export default function App() {
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [pastExamsOpen, setPastExamsOpen] = useState(false);
   const [studyScheduleOpen, setStudyScheduleOpen] = useState(false);
+  const [activeScheduleEvent, setActiveScheduleEvent] = useState<{
+    id: string;
+    topicTitle: string;
+    subjectId: SubjectId;
+  } | null>(() => {
+    try {
+      const saved = localStorage.getItem('dersnotu_active_schedule_event');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return null;
+  });
+
+  useEffect(() => {
+    try {
+      if (activeScheduleEvent) {
+        localStorage.setItem(
+          'dersnotu_active_schedule_event',
+          JSON.stringify(activeScheduleEvent)
+        );
+      } else {
+        localStorage.removeItem('dersnotu_active_schedule_event');
+      }
+    } catch {
+      // ignore
+    }
+  }, [activeScheduleEvent]);
   const [pastExamsSection, setPastExamsSection] = useState<LgsExamSection | 'all'>('all');
   const [catalogViewOpen, setCatalogViewOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -596,6 +630,38 @@ export default function App() {
     }
   }, [timer.mode, timer.presetMinutes, timer.soundEnabled, timer.todayFocusedMinutes]);
 
+  function updateScheduleEventRemaining(
+    eventId: string,
+    remainingMins: number,
+    markCompleted: boolean
+  ) {
+    try {
+      const raw = localStorage.getItem(STUDY_SCHEDULE_STORAGE_KEY);
+      if (!raw) return;
+      const evs = JSON.parse(raw);
+      if (!Array.isArray(evs)) return;
+      let changed = false;
+      const updated = evs.map((ev: StudyEvent) => {
+        if (ev.id === eventId) {
+          changed = true;
+          const comp = markCompleted || remainingMins <= 0;
+          return {
+            ...ev,
+            remainingMinutes: Math.max(0, remainingMins),
+            completed: comp ? true : ev.completed,
+          };
+        }
+        return ev;
+      });
+      if (changed) {
+        localStorage.setItem(STUDY_SCHEDULE_STORAGE_KEY, JSON.stringify(updated));
+        window.dispatchEvent(new Event(STUDY_SCHEDULE_EVENT_NAME));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
   // Background 1-second study timer ticker
   useEffect(() => {
     if (!timer.isRunning) return;
@@ -604,6 +670,9 @@ export default function App() {
         if (!prev.isRunning) return prev;
         if (prev.mode === 'countdown') {
           if (prev.secondsLeft <= 1) {
+            if (activeScheduleEvent) {
+              updateScheduleEventRemaining(activeScheduleEvent.id, 0, true);
+            }
             return {
               ...prev,
               secondsLeft: 0,
@@ -612,9 +681,16 @@ export default function App() {
               todayFocusedMinutes: prev.todayFocusedMinutes + prev.presetMinutes,
             };
           }
+
+          const nextSeconds = prev.secondsLeft - 1;
+          if (activeScheduleEvent && nextSeconds % 60 === 0) {
+            const remainingMins = Math.ceil(nextSeconds / 60);
+            updateScheduleEventRemaining(activeScheduleEvent.id, remainingMins, false);
+          }
+
           return {
             ...prev,
-            secondsLeft: prev.secondsLeft - 1,
+            secondsLeft: nextSeconds,
           };
         }
         const nextElapsed = prev.elapsedSeconds + 1;
@@ -627,7 +703,7 @@ export default function App() {
       });
     }, 1000);
     return () => window.clearInterval(intervalId);
-  }, [timer.isRunning]);
+  }, [timer.isRunning, activeScheduleEvent]);
 
   // Continuous alarm loop once countdown finishes until user clicks Kapat
   useEffect(() => {
@@ -1038,6 +1114,38 @@ export default function App() {
     }));
   };
 
+  const handleStartScheduleEvent = (event: StudyEvent, topic: TopicUnit) => {
+    const minsToRun = event.remainingMinutes > 0 ? event.remainingMinutes : event.targetMinutes;
+
+    setTimer((prev) => ({
+      ...prev,
+      mode: 'countdown',
+      presetMinutes: minsToRun,
+      secondsLeft: minsToRun * 60,
+      isRunning: true,
+      justFinished: false,
+    }));
+
+    setActiveScheduleEvent({
+      id: event.id,
+      topicTitle: event.topicTitle,
+      subjectId: event.subjectId,
+    });
+
+    setStudyScheduleOpen(false);
+    setPastExamsOpen(false);
+
+    if (event.activityType === 'quiz') {
+      handleSelectTopic(topic);
+      handleStartTopicQuiz(topic);
+    } else if (event.activityType === 'vocab') {
+      handleSelectTopic(topic);
+      handleStartVocabQuiz(topic);
+    } else {
+      handleSelectTopic(topic);
+    }
+  };
+
   const timerHasActiveTime =
     !timer.justFinished &&
     (timer.isRunning ||
@@ -1197,10 +1305,7 @@ export default function App() {
             {studyScheduleOpen ? (
               <StudyScheduleView
                 onGoHome={() => setStudyScheduleOpen(false)}
-                onSelectTopic={(top) => {
-                  setStudyScheduleOpen(false);
-                  handleSelectTopic(top);
-                }}
+                onStartEvent={handleStartScheduleEvent}
               />
             ) : pastExamsOpen ? (
               <LgsPastExamsView
@@ -1417,6 +1522,58 @@ export default function App() {
           setOnboarding((prev) => ({ ...prev, tourCompleted: true }));
         }}
       />
+
+      {/* Floating Active Study Schedule Session Tracker */}
+      {activeScheduleEvent && (
+        <aside
+          aria-label="Aktif Ders Programı Çalışma Takibi"
+          className="fixed bottom-20 sm:bottom-6 right-3 sm:right-6 z-40 max-w-sm w-[calc(100vw-1.5rem)] sm:w-auto rounded-2xl liquid-glass-elevated border border-[var(--accent)] shadow-2xl p-3 flex items-center justify-between gap-3 animate-in fade-in slide-in-from-bottom-2 duration-300"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl accent-bg flex items-center justify-center shrink-0 shadow-xs">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[10px] uppercase font-bold text-[var(--text-secondary)] truncate">
+                Ders Programı Takibi
+              </div>
+              <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+                {activeScheduleEvent.topicTitle}
+              </div>
+              <div className="text-[11px] font-mono font-bold accent-text tabular-nums">
+                {timerDisplay} {timer.mode === 'countdown' ? 'kaldı' : ''}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleTimerToggleRun}
+              title={timer.isRunning ? 'Durdur' : 'Devam Et'}
+              className="w-8 h-8 rounded-xl flex items-center justify-center liquid-glass-subtle text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors border border-[var(--glass-border-outer)]"
+            >
+              {timer.isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setTimerOpen(true)}
+              title="Zamanlayıcıyı Aç"
+              className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold accent-bg hover:opacity-95 transition-opacity"
+            >
+              Aç
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveScheduleEvent(null)}
+              title="Takibi Kapat"
+              className="w-7 h-7 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-rose-500 hover:bg-rose-500/10 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </aside>
+      )}
     </div>
     </MotionConfig>
   );

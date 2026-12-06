@@ -46,6 +46,12 @@ const TOUR_STEPS: TourStepItem[] = [
       'Cam, kareli, çizgili ve noktalı yüzeylerde kalem, şekil, metin ve yerleşik matematik hesaplayıcıyla işlem yapabilirsin; aktif test çözerken bile açılır!',
   },
   {
+    selector: '[data-tour="study-schedule"], [data-tour="sidebar-study-schedule"]',
+    title: 'Etkileşimli Ders Programı',
+    description:
+      'Haftalık çalışma takvimini yönet! Günlük hedefler belirle, ders ve test etkinlikleri ekle, tek tıkla süreyi başlatıp doğrudan ilgili konuya veya teste odaklan.',
+  },
+  {
     selector: '[data-tour="pomodoro"]',
     title: 'Pomodoro Odak Müziği',
     description:

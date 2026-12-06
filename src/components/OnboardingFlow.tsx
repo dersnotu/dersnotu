@@ -250,8 +250,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                     dersnotu’ya Hoş Geldin!
                   </h1>
                   <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-                    8. sınıf LGS tüm ders notları, kavram haritaları, beyaz kağıt PDF çıktıları,
-                    çözümlü testler ve yapay zeka konu asistanı burada seni bekliyor.
+                    8. sınıf LGS tüm ders notları, kavram haritaları, haftalık etkileşimli ders programı,
+                    beyaz kağıt PDF çıktıları, çözümlü testler ve yapay zeka konu asistanı burada seni bekliyor.
                   </p>
                 </div>
 
@@ -614,7 +614,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
                   </h2>
                   <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
                     Her şey senin tercihine göre ayarlandı. İstersen 30 saniyelik hızlı turla
-                    tüm araçların nerede olduğunu görelim veya doğrudan çalışmaya geçelim.
+                    ders programı, testler ve tüm araçların nerede olduğunu görelim veya doğrudan çalışmaya geçelim.
                   </p>
                 </div>
 

@@ -243,6 +243,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Ders Programı Hızlı Erişim */}
         <button
           type="button"
+          data-tour="sidebar-study-schedule"
           onClick={() => {
             onOpenStudySchedule?.();
             onClose();

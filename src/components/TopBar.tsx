@@ -297,6 +297,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           <button
             type="button"
+            data-tour="study-schedule"
             onClick={onOpenStudySchedule}
             aria-label="Ders Programı"
             title="Etkileşimli Ders Programı"
