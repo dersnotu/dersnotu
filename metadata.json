@@ -1,0 +1,6 @@
+{
+  "name": "dersnotu — LGS 8. Sınıf Çalışma Platformu",
+  "description": "8. sınıf LGS tüm dersler için özgün konu özetleri, formüller, özel SVG diyagramlar ve çözümlü interaktif quizler sunan çalışma platformu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

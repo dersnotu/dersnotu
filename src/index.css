@@ -1,0 +1,486 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-text: #3730a3;
+  --accent-soft: rgba(79, 70, 229, 0.15);
+  --accent-glow: rgba(79, 70, 229, 0.28);
+  --accent-contrast: #ffffff;
+
+  --bg-primary: #eef2fa;
+  --bg-canvas: var(--bg-primary);
+  --bg-surface: rgba(255, 255, 255, 0.72);
+  --bg-surface-muted: rgba(241, 245, 249, 0.78);
+  --border-hairline: rgba(15, 23, 42, 0.16);
+  --text-primary: #0a0a0a;
+  --text-secondary: #111111;
+  --text-muted: #111111;
+
+  /* True Refractive Liquid Glass Tokens (Light) */
+  --glass-bg: rgba(255, 255, 255, 0.56);
+  --glass-bg-elevated: rgba(255, 255, 255, 0.74);
+  --glass-bg-subtle: rgba(255, 255, 255, 0.44);
+  --glass-bg-panel: rgba(255, 255, 255, 0.34);
+  --glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.44) 0%, rgba(255, 255, 255, 0.06) 46%, rgba(255, 255, 255, 0.20) 100%);
+  --glass-sheen-subtle: linear-gradient(135deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.14) 100%);
+  --glass-border: rgba(255, 255, 255, 0.86);
+  --glass-border-outer: rgba(15, 23, 42, 0.14);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --glass-shadow: 0 12px 28px -10px rgba(15, 23, 42, 0.14);
+  --glass-blur: 18px;
+}
+
+.dark {
+  --bg-primary: #070a14;
+  --bg-canvas: var(--bg-primary);
+  --bg-surface: rgba(17, 23, 41, 0.54);
+  --bg-surface-muted: rgba(30, 41, 59, 0.50);
+  --border-hairline: rgba(255, 255, 255, 0.18);
+  --text-primary: #ffffff;
+  --text-secondary: #f8fafc;
+  --text-muted: #f8fafc;
+
+  /* True Refractive Liquid Glass Tokens (Dark) */
+  --glass-bg: rgba(17, 23, 41, 0.28);
+  --glass-bg-elevated: rgba(22, 29, 50, 0.36);
+  --glass-bg-subtle: rgba(15, 20, 36, 0.20);
+  --glass-bg-panel: rgba(17, 23, 41, 0.14);
+  --glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.02) 48%, rgba(255, 255, 255, 0.08) 100%);
+  --glass-sheen-subtle: linear-gradient(135deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.01) 55%, rgba(255, 255, 255, 0.05) 100%);
+  --glass-border: rgba(255, 255, 255, 0.28);
+  --glass-border-outer: rgba(255, 255, 255, 0.20);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --glass-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.60);
+}
+
+@layer base {
+  html {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    color: var(--text-primary);
+  }
+
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+      color 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  h1, h2, h3, h4, p, label {
+    color: var(--text-primary);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    text-wrap: balance;
+  }
+
+  .font-math, code, pre {
+    font-family: 'JetBrains Mono', 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.55;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-theme-primary {
+  color: var(--text-primary);
+}
+
+.text-theme-secondary {
+  color: var(--text-secondary);
+}
+
+/* Hardware-accelerated compositing layers (GPU path when supported, offloaded cleanly) */
+header,
+canvas,
+.liquid-glass-panel,
+.liquid-glass-elevated,
+.animate-glass-enter {
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+canvas,
+.animate-glass-enter {
+  will-change: transform, opacity;
+}
+
+.glass-blur {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+}
+
+.liquid-glass {
+  background-color: var(--glass-bg);
+  background-image: var(--glass-sheen);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border: 1px solid var(--glass-border-outer);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  contain: layout style;
+  transition: border-color 160ms ease;
+}
+
+.liquid-glass-subtle {
+  background-color: var(--glass-bg-subtle);
+  background-image: var(--glass-sheen-subtle);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  border: 1px solid var(--glass-border-outer);
+  box-shadow: var(--glass-highlight);
+  contain: layout style;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.liquid-glass-elevated {
+  background-color: var(--glass-bg-elevated);
+  background-image: var(--glass-sheen);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+}
+
+.liquid-glass-panel {
+  background-color: var(--glass-bg-panel, var(--glass-bg-subtle));
+  background-image: var(--glass-sheen-subtle);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-highlight), var(--glass-shadow);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+/* Performance optimization: avoid redundant nested backdrop-filter GPU passes inside already-blurred glass parents */
+:where(.glass-blur, .liquid-glass, .liquid-glass-panel, .liquid-glass-elevated) :where(.liquid-glass-subtle, .liquid-glass, .glass-blur) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Virtualize offscreen cards/items so fullscreen & scroll never composite out-of-view glass cards */
+.perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+
+.perf-vocab-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 74px;
+}
+
+/* Adaptive low-end / legacy device optimizations (keeps glass look with lighter GPU kernel & shadows) */
+@media (hover: none) and (pointer: coarse) {
+  :root {
+    --glass-blur: 13px;
+  }
+}
+
+:fullscreen,
+:-webkit-full-screen {
+  --glass-blur: 13px;
+}
+
+.perf-lite {
+  --glass-blur: 10px !important;
+  --glass-shadow: 0 8px 18px -10px rgba(15, 23, 42, 0.22);
+}
+
+.dark.perf-lite {
+  --glass-shadow: 0 10px 22px -12px rgba(0, 0, 0, 0.50);
+}
+
+.perf-lite .glass-blur,
+.perf-lite .liquid-glass,
+.perf-lite .liquid-glass-subtle,
+.perf-lite .liquid-glass-elevated,
+.perf-lite .liquid-glass-panel {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* Pure Colorless Blur Mode: keeps Liquid Glass edges, specular highlights & shadows while keeping active accent controls vibrant */
+.pure-glass .liquid-glass,
+.pure-glass .liquid-glass-subtle {
+  background-color: rgba(255, 255, 255, 0.34) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(185%) !important;
+}
+
+.pure-glass .liquid-glass-panel {
+  background-color: rgba(255, 255, 255, 0.24) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(185%) !important;
+}
+
+.pure-glass .liquid-glass-elevated {
+  background-color: rgba(255, 255, 255, 0.44) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(195%) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(195%) !important;
+}
+
+.dark.pure-glass .liquid-glass,
+.dark.pure-glass .liquid-glass-subtle {
+  background-color: rgba(12, 16, 28, 0.34) !important;
+}
+
+.dark.pure-glass .liquid-glass-panel {
+  background-color: rgba(12, 16, 28, 0.24) !important;
+}
+
+.dark.pure-glass .liquid-glass-elevated {
+  background-color: rgba(12, 16, 28, 0.44) !important;
+}
+
+.pure-glass .glass-control,
+.pure-glass .glass-icon-box,
+.pure-glass .accent-soft-bg {
+  background-color: rgba(255, 255, 255, 0.34) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(185%) !important;
+  backdrop-filter: blur(var(--glass-blur)) saturate(185%) !important;
+  border: 1px solid var(--glass-border-outer) !important;
+  box-shadow: var(--glass-highlight) !important;
+}
+
+.dark.pure-glass :where(.liquid-glass, .liquid-glass-panel, .liquid-glass-elevated) .liquid-glass-subtle,
+:where(.liquid-glass, .liquid-glass-panel, .liquid-glass-elevated) .pure-glass .liquid-glass-subtle,
+.pure-glass :where(.liquid-glass, .liquid-glass-panel, .liquid-glass-elevated) .liquid-glass-subtle {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+.dark.pure-glass .glass-control,
+.dark.pure-glass .glass-icon-box,
+.dark.pure-glass .accent-soft-bg {
+  background-color: rgba(15, 20, 36, 0.38) !important;
+}
+
+.pure-glass .glass-active-pill,
+.pure-glass .accent-bg {
+  background-color: var(--accent) !important;
+  background-image: none !important;
+  border-color: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+}
+
+/* Düşük Sistem Modu: ağır bulanıklık, gölgeler ve karmaşık animasyonları kapatarak akıcılığı korur */
+.low-system-mode {
+  --glass-blur: 0px !important;
+  --glass-shadow: none !important;
+  scroll-behavior: auto !important;
+}
+
+.low-system-mode *,
+.low-system-mode *::before,
+.low-system-mode *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.low-system-mode .glass-blur,
+.low-system-mode .liquid-glass,
+.low-system-mode .liquid-glass-subtle,
+.low-system-mode .liquid-glass-elevated,
+.low-system-mode .liquid-glass-panel,
+.low-system-mode .glass-control,
+.low-system-mode .glass-icon-box,
+.low-system-mode .accent-soft-bg {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  will-change: auto !important;
+}
+
+.low-system-mode .liquid-glass,
+.low-system-mode .liquid-glass-elevated,
+.low-system-mode .liquid-glass-panel,
+.low-system-mode header.glass-blur {
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
+}
+
+.low-system-mode .liquid-glass-subtle {
+  background-color: rgba(244, 247, 253, 0.96) !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+}
+
+.dark.low-system-mode .liquid-glass,
+.dark.low-system-mode .liquid-glass-elevated,
+.dark.low-system-mode .liquid-glass-panel,
+.dark.low-system-mode header.glass-blur {
+  background-color: rgba(13, 18, 32, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+.dark.low-system-mode .liquid-glass-subtle {
+  background-color: rgba(22, 29, 48, 0.96) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.low-system-mode .ambient-accent-glow {
+  box-shadow: none !important;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Sleek Liquid Glass Scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(100, 116, 139, 0.34) transparent;
+}
+
+.dark * {
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background-color 180ms ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.accent-bg {
+  background-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.accent-bg:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+
+.glass-active-pill {
+  background-color: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 4px 14px -4px var(--accent-glow);
+}
+
+.accent-soft-bg {
+  background-color: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.accent-text {
+  color: var(--accent-text);
+}
+
+.accent-border {
+  border-color: var(--accent);
+}
+
+.accent-ring:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ambient-accent-glow {
+  box-shadow: var(--glass-highlight), 0 16px 38px -12px var(--accent-glow);
+}
+
+@keyframes glassPanelEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-glass-enter {
+  animation: glassPanelEnter 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Lightweight tactile feedback: zero heavy scale/shadow thrashing on long lists */
+button:not(:disabled),
+[role="switch"]:not(:disabled) {
+  touch-action: manipulation;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
+}
+
+.glass-control:not(:disabled) {
+  will-change: transform;
+  transition:
+    transform 200ms cubic-bezier(0.22, 1.3, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+@media (hover: hover) {
+  .glass-control:not(:disabled):hover {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+}
+
+.glass-control:not(:disabled):active {
+  transform: translate3d(0, 0, 0) scale(0.96);
+  transition-duration: 90ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

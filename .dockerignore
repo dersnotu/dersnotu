@@ -1,0 +1,9 @@
+node_modules/
+.git/
+.aistudio/
+*.mp4
+*.mov
+*.webm
+.DS_Store
+coverage/
+*.log

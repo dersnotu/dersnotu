@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>dersnotu — LGS 8. Sınıf Ders Notları &amp; İnteraktif Quizler</title>
+    <meta
+      name="description"
+      content="8. sınıf LGS tüm dersler için özgün konu anlatımları, altın anahtar ipuçları, formüller, özel SVG diyagramlar ve çözümlü testler."
+    />
+    <meta property="og:title" content="dersnotu — LGS 8. Sınıf Ders Notları &amp; İnteraktif Quizler" />
+    <meta
+      property="og:description"
+      content="8. sınıf LGS tüm dersler için özgün konu anlatımları, altın anahtar ipuçları, formüller, özel SVG diyagramlar ve çözümlü testler."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--accent)]">
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('dersnotu_lgs_theme_v1');
+          var parsed = saved ? JSON.parse(saved) : null;
+          var mode = parsed && parsed.mode ? parsed.mode : 'system';
+          var isDark =
+            mode === 'dark' ||
+            (mode === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
