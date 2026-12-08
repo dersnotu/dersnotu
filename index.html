@@ -21,7 +21,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Lexend:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700;800&family=Nunito:wght@400;600;700;800&family=Open+Sans:wght@400;600;700&family=Outfit:wght@500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -42,6 +42,24 @@
           } else {
             document.documentElement.classList.remove('dark');
           }
+
+          var fontMap = {
+            'modern-edu': { h: "'Outfit', 'Plus Jakarta Sans', sans-serif", b: "'Plus Jakarta Sans', system-ui, sans-serif" },
+            'academic-clean': { h: "'Inter', system-ui, sans-serif", b: "'Inter', system-ui, sans-serif" },
+            'focus-minimal': { h: "'Space Grotesk', 'Plus Jakarta Sans', sans-serif", b: "'Plus Jakarta Sans', system-ui, sans-serif" },
+            'literary-serif': { h: "'Playfair Display', Georgia, serif", s: "'Lora', Georgia, serif", b: "'Plus Jakarta Sans', system-ui, sans-serif" },
+            'soft-rounded': { h: "'Nunito', sans-serif", b: "'Nunito', system-ui, sans-serif" },
+            'dynamic-poppins': { h: "'Poppins', sans-serif", b: "'Open Sans', system-ui, sans-serif" },
+            'tech-discipline': { h: "'DM Sans', sans-serif", b: "'DM Sans', system-ui, sans-serif" },
+            'balanced-manrope': { h: "'Manrope', sans-serif", b: "'Manrope', system-ui, sans-serif" },
+            'reading-lab': { h: "'Lexend', sans-serif", b: "'Lexend', system-ui, sans-serif" },
+            'classic-prestige': { h: "'Lora', Georgia, serif", b: "'Plus Jakarta Sans', system-ui, sans-serif" }
+          };
+          var fontId = localStorage.getItem('dersnotu_font_combo_id') || 'modern-edu';
+          var combo = fontMap[fontId] || fontMap['modern-edu'];
+          document.documentElement.style.setProperty('--font-display', combo.h);
+          document.documentElement.style.setProperty('--font-subheading', combo.s || combo.h);
+          document.documentElement.style.setProperty('--font-body', combo.b);
         } catch (e) {}
       })();
     </script>

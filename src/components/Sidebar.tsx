@@ -4,6 +4,7 @@ import {
   Award,
   BookmarkCheck,
   BookOpenCheck,
+  BookOpenText,
   CalendarCheck,
   CheckCircle2,
   Filter,
@@ -11,6 +12,7 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -40,6 +42,10 @@ interface SidebarProps {
   onOpenPastExams: () => void;
   studyScheduleOpen?: boolean;
   onOpenStudySchedule: () => void;
+  paragraphStationOpen?: boolean;
+  onOpenParagraphStation: () => void;
+  skillsToolsOpen?: boolean;
+  onOpenSkillsTools: () => void;
   units: TopicUnit[];
   completedTopicIds: string[];
   favoriteTopicIds: string[];
@@ -66,6 +72,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenPastExams,
   studyScheduleOpen,
   onOpenStudySchedule,
+  paragraphStationOpen,
+  onOpenParagraphStation,
+  skillsToolsOpen,
+  onOpenSkillsTools,
   units,
   completedTopicIds,
   favoriteTopicIds,
@@ -260,6 +270,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </span>
           <span className={`text-[10px] tabular-nums ${studyScheduleOpen ? 'opacity-90' : 'text-[var(--text-secondary)]'}`}>
             Haftalık Plan
+          </span>
+        </button>
+
+        {/* Paragraf Çözme İstasyonu Hızlı Erişim */}
+        <button
+          type="button"
+          onClick={() => {
+            onOpenParagraphStation();
+            onClose();
+          }}
+          className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
+            paragraphStationOpen
+              ? 'accent-bg border-transparent shadow-sm'
+              : 'liquid-glass-subtle text-[var(--text-primary)] hover:border-[var(--accent)]'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            <BookOpenText className="w-4 h-4 shrink-0" />
+            <span>Paragraf İstasyonu</span>
+          </span>
+          <span className={`text-[10px] tabular-nums ${paragraphStationOpen ? 'opacity-90' : 'text-[var(--text-secondary)]'}`}>
+            1000+ Soru
+          </span>
+        </button>
+
+        {/* Beceri & Araçlar Merkezi Hızlı Erişim */}
+        <button
+          type="button"
+          onClick={() => {
+            onOpenSkillsTools();
+            onClose();
+          }}
+          className={`w-full min-h-[44px] px-3.5 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-between gap-2 transition-colors whitespace-nowrap ${
+            skillsToolsOpen
+              ? 'accent-bg border-transparent shadow-sm'
+              : 'liquid-glass-subtle text-[var(--text-primary)] hover:border-[var(--accent)]'
+          }`}
+        >
+          <span className="inline-flex items-center gap-2">
+            <Wrench className="w-4 h-4 shrink-0" />
+            <span>Beceri &amp; Araçlar</span>
+          </span>
+          <span className={`text-[10px] tabular-nums ${skillsToolsOpen ? 'opacity-90' : 'text-[var(--text-secondary)]'}`}>
+            4 Modül
           </span>
         </button>
 

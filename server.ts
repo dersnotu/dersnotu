@@ -5,12 +5,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { Request, Response } from 'express';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI, Type } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DAILY_AI_QUESTION_LIMIT = 15;
+const PRIMARY_FAST_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_FAST_MODEL = 'gemini-3.1-flash-lite';
+const RETRY_DELAYS_MS = [1000, 2000, 4000] as const;
+const BUSY_ERROR_MESSAGE = 'Sistemde şu an yoğunluk var, lütfen birkaç saniye sonra tekrar deneyin.';
+
+const DAILY_AI_QUESTION_LIMIT = 25;
 const DEVICE_COOKIE_NAME = 'dn_aid';
 const DEVICE_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEVICE_HMAC_SECRET =
@@ -197,75 +202,32 @@ interface LgsQuestionContextInput {
   options: string[];
 }
 
-const DAILY_LGS_SOLVE_LIMIT = 120;
-const lgsSolveQuotaStore = new Map<string, DeviceQuotaRecord>();
-
-function reserveLgsSolveQuota(deviceId: string): boolean {
-  const today = getTurkeyDateString();
-  if (lgsSolveQuotaStore.size > 4000) {
-    for (const [key, rec] of lgsSolveQuotaStore.entries()) {
-      if (rec.date !== today) lgsSolveQuotaStore.delete(key);
-    }
-  }
-  const current = lgsSolveQuotaStore.get(deviceId);
-  const used = current && current.date === today ? current.used : 0;
-  if (used >= DAILY_LGS_SOLVE_LIMIT) return false;
-  lgsSolveQuotaStore.set(deviceId, { date: today, used: used + 1 });
-  return true;
-}
-
-function refundLgsSolveQuota(deviceId: string): void {
-  const today = getTurkeyDateString();
-  const current = lgsSolveQuotaStore.get(deviceId);
-  if (current && current.date === today && current.used > 0) {
-    lgsSolveQuotaStore.set(deviceId, { date: today, used: current.used - 1 });
-  }
-}
-
 function buildLgsSolveSystemInstruction(ctx?: LgsQuestionContextInput): string {
-  const lines = [
-    'Sen 8. sınıf LGS öğrencilerine çıkmış soruları çözen uzman ve net anlatımlı bir LGS öğretmenisin.',
-    'Tüm açıklamaları açık, anlaşılır ve sade Türkçe ile yaz.',
-    'Çözüm açıklaman kısa ve net olsun: en fazla 3-5 kısa cümle veya kısa adım kullan, gereksiz giriş/sohbet cümlesi ekleme.',
-    'Matematik ve fen ifadelerini düz okunabilir metinle (örneğin a², √25 = 5, 2⁻³, x = 12) yaz; karmaşık LaTeX sözdizimi kullanma.',
-    'Açıklamanın sonunda doğru seçeneği açıkça belirt (örneğin: "Doğru cevap: B seçeneğidir.").',
-  ];
-  if (ctx) {
-    lines.push(
-      '',
-      `Soru Bilgisi: ${ctx.year} LGS · ${ctx.subjectName} · Soru ${ctx.questionNumber}`,
-      ctx.kazanim ? `Kazanım: ${ctx.kazanim}` : ''
-    );
-  }
-  return lines.filter(Boolean).join('\n');
+  const base =
+    '8. sınıf LGS öğretmenisin. Soruyu sade Türkçe ile en fazla 3-4 kısa adımda çöz. Düz matematik yazımı kullan (√25=5, a²), LaTeX kullanma. Sonda doğru şıkkı ve elenen şıkları 1 kısa cümlede belirt.';
+  if (!ctx) return base;
+  return `${base}\n${ctx.year} LGS · ${ctx.subjectName} · S${ctx.questionNumber}${ctx.kazanim ? ` (${ctx.kazanim})` : ''}`;
 }
 
 function buildSystemInstruction(topicContext?: TopicContextInput): string {
-  const baseLines = [
-    'Sen 8. sınıf LGS öğrencilerine tüm derslerde (Matematik, Fen Bilimleri, Türkçe, T.C. İnkılap Tarihi, Din Kültürü ve Ahlak Bilgisi, İngilizce) yardımcı olan sabırlı, net ve motive edici bir LGS çalışma asistanısın.',
-    'Tüm yanıtlarını anlaşılır, sade, akıcı Türkçe ile yaz.',
-    'Konuyu gereksiz uzatma; kısa paragraflar, madde işaretleri ve mümkünse günlük hayattan 1 mini örnek ver.',
-    'Matematik veya fen formüllerini düz okunabilir metinle (örneğin a² + b² = c², √16 = 4, EBOB/EKOK) yaz; karmaşık LaTeX sözdizimi kullanma.',
-    'Sadece 8. sınıf LGS müfredatına sadık kal ve öğrencinin sorusuna doğrudan odaklan.',
+  const base =
+    '8. sınıf LGS asistanısın. Cevaplarını kısa, net Türkçe maddelerle ver; gereksiz uzatma. Düz matematik yazımı kullan (a², √16=4), LaTeX kullanma. Yalnızca LGS müfredatına odaklan.';
+
+  if (!topicContext) return base;
+
+  const lines = [
+    base,
+    `Konu: ${topicContext.subjectName} > ${topicContext.topicTitle}`,
+    `Özet: ${topicContext.summary}`,
+    `Altın Kural: ${topicContext.goldenRule}`,
   ];
-
-  if (topicContext) {
-    baseLines.push(
-      '',
-      'Şu an öğrencinin çalıştığı aktif konu bağlamı:',
-      `- Ders: ${topicContext.subjectName}`,
-      `- Ünite: ${topicContext.unitTitle}`,
-      `- Konu: ${topicContext.topicTitle}`,
-      `- Kısa Tanım: ${topicContext.summary}`,
-      `- Altın Anahtar: ${topicContext.goldenRule}`,
-      `- Temel Kavramlar: ${topicContext.concepts.join(', ')}`
-    );
-    if (topicContext.formulas && topicContext.formulas.length > 0) {
-      baseLines.push(`- Kurallar / Formüller: ${topicContext.formulas.join(' | ')}`);
-    }
+  if (topicContext.concepts.length > 0) {
+    lines.push(`Kavramlar: ${topicContext.concepts.slice(0, 6).join(', ')}`);
   }
-
-  return baseLines.join('\n');
+  if (topicContext.formulas && topicContext.formulas.length > 0) {
+    lines.push(`Formüller: ${topicContext.formulas.slice(0, 4).join(' | ')}`);
+  }
+  return lines.join('\n');
 }
 
 function extractApiErrorInfo(err: unknown): { status: number; message: string; raw: string } {
@@ -301,11 +263,18 @@ function extractApiErrorInfo(err: unknown): { status: number; message: string; r
 
   const lower = raw.toLowerCase();
 
-  if (status === 429 || lower.includes('resource_exhausted') || lower.includes('quota')) {
+  if (
+    status === 429 ||
+    status === 503 ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('too many requests') ||
+    lower.includes('quota') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded')
+  ) {
     return {
-      status: 429,
-      message:
-        'Yapay zeka istek kotası şu an dolu (429). Birkaç saniye bekleyip tekrar deneyin veya Settings > Secrets panelinden API anahtarınızı kontrol edin.',
+      status: status === 429 ? 429 : 503,
+      message: BUSY_ERROR_MESSAGE,
       raw,
     };
   }
@@ -328,15 +297,7 @@ function extractApiErrorInfo(err: unknown): { status: number; message: string; r
   if (status === 404 || lower.includes('not_found')) {
     return {
       status: 404,
-      message: 'Seçili Gemini modeli bulunamadı (404). Lütfen tekrar deneyin.',
-      raw,
-    };
-  }
-
-  if (status === 503 || lower.includes('unavailable') || lower.includes('overloaded')) {
-    return {
-      status: 503,
-      message: 'Gemini servisi şu an çok yoğun (503). Lütfen birkaç saniye sonra tekrar deneyin.',
+      message: BUSY_ERROR_MESSAGE,
       raw,
     };
   }
@@ -344,20 +305,90 @@ function extractApiErrorInfo(err: unknown): { status: number; message: string; r
   if (status === 400 || lower.includes('invalid_argument')) {
     return {
       status: 400,
-      message: 'Gönderilen istek işlenemedi (400). Lütfen sorunuzu daha kısa yazıp tekrar deneyin.',
+      message: 'Gönderilen istek işlenemedi. Lütfen sorunuzu daha kısa yazıp tekrar deneyin.',
       raw,
     };
   }
 
   return {
     status: status >= 400 && status < 600 ? status : 500,
-    message: `Konu özeti alınırken bir hata oluştu (${status}). Lütfen tekrar deneyin.`,
+    message: BUSY_ERROR_MESSAGE,
     raw,
   };
 }
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Per-device queue so rapid/concurrent requests from the same device serialize cleanly
+const deviceRequestQueues = new Map<string, Promise<unknown>>();
+
+function enqueueDeviceRequest<T>(deviceKey: string, task: () => Promise<T>): Promise<T> {
+  const prev = deviceRequestQueues.get(deviceKey) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(() => task());
+  const tracked = next.finally(() => {
+    if (deviceRequestQueues.get(deviceKey) === tracked) {
+      deviceRequestQueues.delete(deviceKey);
+    }
+  });
+  deviceRequestQueues.set(deviceKey, tracked);
+  return next;
+}
+
+function isRetryableOverload(info: { status: number; raw: string }): boolean {
+  const lower = info.raw.toLowerCase();
+  return (
+    info.status === 429 ||
+    info.status === 503 ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('too many requests') ||
+    lower.includes('unavailable') ||
+    lower.includes('overloaded')
+  );
+}
+
+/**
+ * Exponential backoff retry wrapper:
+ * - Primary model: gemini-3.5-flash-lite (switches to gemini-3.1-flash-lite only if 404 NOT_FOUND)
+ * - Retries 429 / 503 up to 3 times with 1s, 2s, 4s intervals
+ */
+async function callGeminiWithBackoff<T>(
+  runner: (model: string) => Promise<T>,
+  options?: { shouldCancel?: () => boolean; logLabel?: string }
+): Promise<T> {
+  let activeModel = PRIMARY_FAST_MODEL;
+  let switchedToFallback = false;
+  let retryCount = 0;
+
+  while (true) {
+    if (options?.shouldCancel?.()) {
+      throw new Error('İstek iptal edildi.');
+    }
+    try {
+      return await runner(activeModel);
+    } catch (err: unknown) {
+      const info = extractApiErrorInfo(err);
+      console.warn(
+        `[${options?.logLabel ?? 'gemini'}] model=${activeModel} status=${info.status} retry=${retryCount}`
+      );
+
+      if (info.status === 404 && !switchedToFallback) {
+        switchedToFallback = true;
+        activeModel = FALLBACK_FAST_MODEL;
+        continue;
+      }
+
+      if (isRetryableOverload(info) && retryCount < RETRY_DELAYS_MS.length) {
+        const waitMs = RETRY_DELAYS_MS[retryCount];
+        retryCount += 1;
+        await sleep(waitMs);
+        continue;
+      }
+
+      throw err;
+    }
+  }
 }
 
 async function startServer() {
@@ -421,21 +452,12 @@ async function startServer() {
       parts: [{ text: m.text.slice(0, maxPromptChars) }],
     }));
 
-    if (isLgsSolve) {
-      if (!reserveLgsSolveQuota(deviceId)) {
-        res.status(429).json({
-          error:
-            'Bu cihaz için günlük LGS soru çözüm limiti doldu. Yarın yeni hakla devam edebilirsin.',
-          quotaExceeded: true,
-        });
-        return;
-      }
-    } else {
+    if (!isLgsSolve) {
       const reservation = reserveDeviceQuota(deviceId);
       if (!reservation.allowed) {
         res.status(429).json({
           error:
-            'Bu cihaz için günlük 15 yapay zeka soru hakkın doldu. Yarın yeni 15 soru hakkıyla devam edebilirsin.',
+            'Bu cihaz için günlük 25 yapay zeka soru hakkın doldu. Yarın yeni 25 soru hakkıyla devam edebilirsin.',
           quotaExceeded: true,
           quota: reservation.quota,
         });
@@ -445,7 +467,6 @@ async function startServer() {
 
     const refundActiveQuota = (): DeviceQuotaStatus => {
       if (isLgsSolve) {
-        refundLgsSolveQuota(deviceId);
         return getDeviceQuota(deviceId);
       }
       return refundDeviceQuota(deviceId);
@@ -485,235 +506,595 @@ async function startServer() {
         clearInterval(heartbeat);
       });
 
-      const streamAttempts: Array<{
-        model: string;
-        useLowThinking: boolean;
-        firstChunkTimeoutMs: number;
-        delayMs: number;
-      }> = [
-        { model: 'gemini-4-hydrogen', useLowThinking: true, firstChunkTimeoutMs: 18000, delayMs: 0 },
-        { model: 'gemini-3.1-flash-lite', useLowThinking: false, firstChunkTimeoutMs: 18000, delayMs: 600 },
-      ];
-
+      let activeModel = PRIMARY_FAST_MODEL;
+      let switchedToFallback = false;
+      let retryCount = 0;
       let lastErr: unknown = null;
 
       try {
-        for (let i = 0; i < streamAttempts.length; i++) {
-          if (clientClosed) return;
-          const attemptCfg = streamAttempts[i];
-          if (attemptCfg.delayMs > 0) {
-            await sleep(attemptCfg.delayMs);
-            if (clientClosed) return;
-          }
+        await enqueueDeviceRequest(deviceId, async () => {
+          while (!clientClosed) {
+            const controller = new AbortController();
+            const onResClose = () => {
+              if (!res.writableEnded) {
+                controller.abort();
+              }
+            };
+            res.once('close', onResClose);
 
-          const controller = new AbortController();
-          const onResClose = () => {
-            if (!res.writableEnded) {
-              controller.abort();
-            }
-          };
-          res.once('close', onResClose);
+            let gotFirstChunk = false;
+            let timer = setTimeout(() => controller.abort(), 22000);
+            let accumulated = '';
 
-          let gotFirstChunk = false;
-          let timer = setTimeout(() => controller.abort(), attemptCfg.firstChunkTimeoutMs);
-          let accumulated = '';
+            try {
+              const stream = await ai.models.generateContentStream({
+                model: activeModel,
+                contents,
+                config: {
+                  systemInstruction,
+                  abortSignal: controller.signal,
+                },
+              });
 
-          try {
-            const stream = await ai.models.generateContentStream({
-              model: attemptCfg.model,
-              contents,
-              config: attemptCfg.useLowThinking
-                ? {
-                    systemInstruction,
-                    thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-                    abortSignal: controller.signal,
+              for await (const chunk of stream) {
+                if (clientClosed) break;
+                const text = chunk.text ?? '';
+                if (text) {
+                  if (!gotFirstChunk) {
+                    gotFirstChunk = true;
+                    clearTimeout(timer);
+                    timer = setTimeout(() => controller.abort(), 30000);
                   }
-                : {
-                    systemInstruction,
-                    abortSignal: controller.signal,
-                  },
-            });
-
-            for await (const chunk of stream) {
-              if (clientClosed) break;
-              const text = chunk.text ?? '';
-              if (text) {
-                if (!gotFirstChunk) {
-                  gotFirstChunk = true;
-                  clearTimeout(timer);
-                  timer = setTimeout(() => controller.abort(), 30000);
+                  accumulated += text;
+                  res.write(`data: ${JSON.stringify({ chunk: text })}\n\n`);
                 }
-                accumulated += text;
-                res.write(`data: ${JSON.stringify({ chunk: text })}\n\n`);
               }
-            }
 
-            clearTimeout(timer);
-            res.removeListener('close', onResClose);
+              clearTimeout(timer);
+              res.removeListener('close', onResClose);
 
-            if (clientClosed) {
-              if (!accumulated.trim()) {
-                refundActiveQuota();
+              if (clientClosed) {
+                if (!accumulated.trim()) {
+                  refundActiveQuota();
+                }
+                return;
               }
-              return;
-            }
 
-            if (accumulated.trim().length > 0) {
+              if (accumulated.trim().length > 0) {
+                res.write(
+                  `data: ${JSON.stringify({ done: true, quota: getDeviceQuota(deviceId) })}\n\n`
+                );
+                res.end();
+                return;
+              }
+
+              lastErr = new Error('Boş yanıt döndü');
+              break;
+            } catch (err: unknown) {
+              clearTimeout(timer);
+              res.removeListener('close', onResClose);
+              lastErr = err;
+
+              if (clientClosed) {
+                if (!accumulated.trim()) {
+                  refundActiveQuota();
+                }
+                return;
+              }
+
+              if (accumulated.trim().length > 0) {
+                res.write(
+                  `data: ${JSON.stringify({ done: true, quota: getDeviceQuota(deviceId) })}\n\n`
+                );
+                res.end();
+                return;
+              }
+
+              const info = extractApiErrorInfo(err);
+              console.warn(
+                `[/api/ai-tutor stream] model=${activeModel} status=${info.status} retry=${retryCount}`
+              );
+
+              if (info.status === 404 && !switchedToFallback) {
+                switchedToFallback = true;
+                activeModel = FALLBACK_FAST_MODEL;
+                continue;
+              }
+
+              if (isRetryableOverload(info) && retryCount < RETRY_DELAYS_MS.length) {
+                const waitMs = RETRY_DELAYS_MS[retryCount];
+                retryCount += 1;
+                await sleep(waitMs);
+                continue;
+              }
+
+              const updatedQuota = refundActiveQuota();
+              const isAbort =
+                (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) ||
+                info.raw.toLowerCase().includes('abort') ||
+                info.raw.toLowerCase().includes('timeout');
               res.write(
-                `data: ${JSON.stringify({ done: true, quota: getDeviceQuota(deviceId) })}\n\n`
+                `data: ${JSON.stringify({
+                  error: isAbort ? BUSY_ERROR_MESSAGE : info.message,
+                  quota: updatedQuota,
+                })}\n\n`
               );
               res.end();
               return;
             }
-
-            lastErr = new Error('Boş yanıt döndü');
-          } catch (err: unknown) {
-            clearTimeout(timer);
-            res.removeListener('close', onResClose);
-            lastErr = err;
-
-            if (clientClosed) {
-              if (!accumulated.trim()) {
-                refundActiveQuota();
-              }
-              return;
-            }
-
-            // If we already streamed partial content, end cleanly instead of restarting mid-answer
-            if (accumulated.trim().length > 0) {
-              res.write(
-                `data: ${JSON.stringify({ done: true, quota: getDeviceQuota(deviceId) })}\n\n`
-              );
-              res.end();
-              return;
-            }
-
-            const info = extractApiErrorInfo(err);
-            console.warn(
-              `[/api/ai-tutor stream] attempt ${i + 1} (${attemptCfg.model}) status=${info.status}`
-            );
-
-            const isAbort =
-              (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) ||
-              info.raw.toLowerCase().includes('abort') ||
-              info.raw.toLowerCase().includes('timeout');
-
-            const isTransient =
-              isAbort ||
-              info.status === 429 ||
-              info.status === 500 ||
-              info.status === 503 ||
-              info.status === 404;
-
-            if (isTransient && i < streamAttempts.length - 1) {
-              continue;
-            }
-
-            const updatedQuota = refundActiveQuota();
-            res.write(
-              `data: ${JSON.stringify({
-                error: isAbort
-                  ? 'Yapay zeka yanıt süresi zaman aşımına uğradı. Lütfen tekrar deneyin.'
-                  : info.message,
-                quota: updatedQuota,
-              })}\n\n`
-            );
-            res.end();
-            return;
           }
-        }
+        });
 
-        const updatedQuota = refundActiveQuota();
-        const fallbackInfo = extractApiErrorInfo(lastErr);
-        res.write(
-          `data: ${JSON.stringify({ error: fallbackInfo.message, quota: updatedQuota })}\n\n`
-        );
-        res.end();
+        if (!res.writableEnded && !clientClosed) {
+          const updatedQuota = refundActiveQuota();
+          const fallbackInfo = extractApiErrorInfo(lastErr);
+          res.write(
+            `data: ${JSON.stringify({ error: fallbackInfo.message, quota: updatedQuota })}\n\n`
+          );
+          res.end();
+        }
       } finally {
         clearInterval(heartbeat);
       }
       return;
     }
 
-    // Standard non-streaming JSON mode (kept under proxy timeout budget: max ~20s total)
-    const modelAttempts: Array<{ model: string; useLowThinking: boolean; timeoutMs: number; delayMs: number }> = [
-      { model: 'gemini-4-hydrogen', useLowThinking: true, timeoutMs: 9000, delayMs: 0 },
-      { model: 'gemini-3.1-flash-lite', useLowThinking: false, timeoutMs: 9000, delayMs: 300 },
-    ];
-
-    let lastErr: unknown = null;
-
-    for (let i = 0; i < modelAttempts.length; i++) {
-      const attemptCfg = modelAttempts[i];
-      if (attemptCfg.delayMs > 0) {
-        await sleep(attemptCfg.delayMs);
-      }
-
-      try {
-        const response = await ai.models.generateContent({
-          model: attemptCfg.model,
-          contents,
-          config: attemptCfg.useLowThinking
-            ? {
+    // Standard non-streaming JSON mode with exponential backoff (1s, 2s, 4s)
+    try {
+      const response = await enqueueDeviceRequest(deviceId, () =>
+        callGeminiWithBackoff(
+          (model) =>
+            ai.models.generateContent({
+              model,
+              contents,
+              config: {
                 systemInstruction,
-                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-                abortSignal: AbortSignal.timeout(attemptCfg.timeoutMs),
-              }
-            : {
-                systemInstruction,
-                abortSignal: AbortSignal.timeout(attemptCfg.timeoutMs),
+                abortSignal: AbortSignal.timeout(18000),
               },
-        });
+            }),
+          { logLabel: '/api/ai-tutor' }
+        )
+      );
 
-        const reply = response.text?.trim();
-        if (!reply) {
-          const updatedQuota = refundActiveQuota();
-          res.status(502).json({
-            error: 'Yapay zeka boş yanıt döndürdü. Lütfen sorunuzu farklı şekilde tekrar sorun.',
-            quota: updatedQuota,
-          });
-          return;
-        }
-
-        res.json({ reply, quota: getDeviceQuota(deviceId) });
-        return;
-      } catch (err: unknown) {
-        lastErr = err;
-        const info = extractApiErrorInfo(err);
-        console.warn(
-          `[/api/ai-tutor] attempt ${i + 1} (${attemptCfg.model}) status=${info.status}`
-        );
-
-        const isAbort =
-          (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) ||
-          info.raw.toLowerCase().includes('abort') ||
-          info.raw.toLowerCase().includes('timeout');
-
-        const isTransient =
-          isAbort ||
-          info.status === 429 ||
-          info.status === 500 ||
-          info.status === 503 ||
-          info.status === 404;
-
-        if (isTransient && i < modelAttempts.length - 1) {
-          continue;
-        }
-
+      const reply = response.text?.trim();
+      if (!reply) {
         const updatedQuota = refundActiveQuota();
-        res.status(isAbort ? 504 : info.status).json({
-          error: isAbort
-            ? 'Yapay zeka yanıt süresi zaman aşımına uğradı. Lütfen tekrar deneyin.'
-            : info.message,
+        res.status(502).json({
+          error: BUSY_ERROR_MESSAGE,
           quota: updatedQuota,
         });
         return;
       }
+
+      res.json({ reply, quota: getDeviceQuota(deviceId) });
+    } catch (err: unknown) {
+      const updatedQuota = refundActiveQuota();
+      const info = extractApiErrorInfo(err);
+      res.status(info.status).json({
+        error: info.message,
+        quota: updatedQuota,
+      });
+    }
+  });
+
+  // Unlimited AI Step-by-Step Question Explanation Endpoint (independent of chat quota)
+  app.post('/api/ai-explain-question', async (req, res) => {
+    const deviceId = resolveDeviceId(req, res);
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(503).json({
+        error:
+          'Yapay zeka çözümleme için GEMINI_API_KEY tanımlı değil. Lütfen Settings > Secrets panelinden API anahtarınızı ekleyin.',
+      });
+      return;
     }
 
-    const updatedQuota = refundActiveQuota();
-    const fallbackInfo = extractApiErrorInfo(lastErr);
-    res.status(fallbackInfo.status).json({ error: fallbackInfo.message, quota: updatedQuota });
+    const body = req.body as {
+      title?: string;
+      subjectName?: string;
+      question?: string;
+      options?: string[];
+      correctIndex?: number;
+      userSelectedIndex?: number | null;
+      isVocabQuiz?: boolean;
+      builtinExplanation?: string;
+      stream?: boolean;
+    };
+
+    if (!body?.question || !Array.isArray(body?.options) || body.options.length === 0) {
+      res.status(400).json({ error: 'Geçerli bir soru ve seçenek listesi gönderilmelidir.' });
+      return;
+    }
+
+    const LETTERS = ['A', 'B', 'C', 'D'];
+    const correctLetter =
+      typeof body.correctIndex === 'number' && LETTERS[body.correctIndex]
+        ? LETTERS[body.correctIndex]
+        : '';
+    const userLetter =
+      typeof body.userSelectedIndex === 'number' && LETTERS[body.userSelectedIndex]
+        ? LETTERS[body.userSelectedIndex]
+        : null;
+
+    // Token-optimized crisp system instruction
+    const systemInstruction = body.isVocabQuiz
+      ? 'LGS İngilizce uzmanısın. Kelime anlamını, doğru şıkkın cümleye uyumunu ve diğer şıkların neden uymadığını sade Türkçe ile en fazla 3 kısa maddede açıkla.'
+      : 'LGS soru çözüm uzmanısın. Soruyu sade Türkçe ile en fazla 3-4 kısa maddede çöz, gereksiz uzatma. Düz matematik yazımı kullan (√25=5, a²), LaTeX kullanma. Doğru şıkkı kanıtla ve yanlış seçildiyse hatayı 1 cümleyle belirt.';
+
+    const promptLines = [
+      body.subjectName ? `${body.subjectName}${body.title ? ` · ${body.title}` : ''}` : body.title || '',
+      `Soru: ${body.question}`,
+      ...body.options.map((opt, idx) => `${LETTERS[idx] ?? idx + 1}) ${opt}`),
+      correctLetter ? `Doğru: ${correctLetter}` : '',
+      userLetter ? `Seçilen: ${userLetter}` : '',
+      body.builtinExplanation ? `İpucu: ${body.builtinExplanation}` : '',
+    ].filter(Boolean);
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const compactPrompt = promptLines.join('\n').slice(0, 3500);
+
+    if (body.stream) {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.flushHeaders?.();
+      res.write(': connected\n\n');
+
+      let clientClosed = false;
+      res.on('close', () => {
+        if (!res.writableEnded) clientClosed = true;
+      });
+
+      let activeModel = PRIMARY_FAST_MODEL;
+      let switchedToFallback = false;
+      let retryCount = 0;
+      let lastErr: unknown = null;
+
+      await enqueueDeviceRequest(deviceId, async () => {
+        while (!clientClosed) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 20000);
+          let accumulated = '';
+          try {
+            const stream = await ai.models.generateContentStream({
+              model: activeModel,
+              contents: compactPrompt,
+              config: {
+                systemInstruction,
+                abortSignal: controller.signal,
+              },
+            });
+            for await (const chunk of stream) {
+              if (clientClosed) break;
+              const txt = chunk.text ?? '';
+              if (txt) {
+                accumulated += txt;
+                res.write(`data: ${JSON.stringify({ chunk: txt })}\n\n`);
+              }
+            }
+            clearTimeout(timer);
+            if (clientClosed) return;
+            if (accumulated.trim().length > 0) {
+              res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+              res.end();
+              return;
+            }
+            lastErr = new Error('Boş yanıt döndü');
+            break;
+          } catch (err) {
+            clearTimeout(timer);
+            lastErr = err;
+            if (clientClosed) return;
+            if (accumulated.trim().length > 0) {
+              res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+              res.end();
+              return;
+            }
+
+            const info = extractApiErrorInfo(err);
+            console.warn(
+              `[/api/ai-explain-question stream] model=${activeModel} status=${info.status} retry=${retryCount}`
+            );
+
+            if (info.status === 404 && !switchedToFallback) {
+              switchedToFallback = true;
+              activeModel = FALLBACK_FAST_MODEL;
+              continue;
+            }
+
+            if (isRetryableOverload(info) && retryCount < RETRY_DELAYS_MS.length) {
+              const waitMs = RETRY_DELAYS_MS[retryCount];
+              retryCount += 1;
+              await sleep(waitMs);
+              continue;
+            }
+
+            res.write(`data: ${JSON.stringify({ error: info.message })}\n\n`);
+            res.end();
+            return;
+          }
+        }
+      });
+
+      if (!res.writableEnded && !clientClosed) {
+        const errInfo = extractApiErrorInfo(lastErr);
+        res.write(`data: ${JSON.stringify({ error: errInfo.message })}\n\n`);
+        res.end();
+      }
+      return;
+    }
+
+    try {
+      const response = await enqueueDeviceRequest(deviceId, () =>
+        callGeminiWithBackoff(
+          (model) =>
+            ai.models.generateContent({
+              model,
+              contents: compactPrompt,
+              config: {
+                systemInstruction,
+                abortSignal: AbortSignal.timeout(18000),
+              },
+            }),
+          { logLabel: '/api/ai-explain-question' }
+        )
+      );
+      res.json({ reply: response.text?.trim() || 'Açıklama üretilemedi.' });
+    } catch (err) {
+      const info = extractApiErrorInfo(err);
+      res.status(info.status).json({ error: info.message });
+    }
+  });
+
+  // Unlimited AI Study Schedule Generator Endpoint (School Timetable + Diagnostic Analysis + Current Date)
+  app.post('/api/ai-schedule', async (req, res) => {
+    const deviceId = resolveDeviceId(req, res);
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(503).json({
+        error:
+          'AI program oluşturma için GEMINI_API_KEY tanımlı değil. Lütfen Settings > Secrets panelinden API anahtarınızı ekleyin.',
+      });
+      return;
+    }
+
+    const body = req.body as {
+      mode: 'school' | 'diagnostic';
+      currentDateText: string;
+      weekDates: string[];
+      studyStartTime?: string;
+      schoolTimetable?: {
+        lessonCount: number;
+        studyStartTime: string;
+        days: Record<string, string[]>;
+      };
+      coveredTopics: Array<{
+        topicId: string;
+        subjectId: string;
+        subjectName: string;
+        unitTitle: string;
+        topicTitle: string;
+        isRecent: boolean;
+      }>;
+      diagnosticSummary?: {
+        overallPct: number;
+        weakTopics: Array<{ topicId: string; subjectId: string; topicTitle: string }>;
+        strongTopics: Array<{ topicId: string; subjectId: string; topicTitle: string }>;
+        weakSubjects: string[];
+      };
+    };
+
+    if (!Array.isArray(body?.weekDates) || body.weekDates.length === 0 || !Array.isArray(body?.coveredTopics)) {
+      res.status(400).json({ error: 'Geçersiz program verisi gönderildi.' });
+      return;
+    }
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const systemInstruction = [
+      'LGS eğitim koçusun. Verilen tarih, coveredTopics, okul programı ve varsa analiz verisine göre 7 günlük JSON program üret.',
+      '1. Yalnızca coveredTopics içindeki topicId değerlerini kullan.',
+      '2. Okul programı varsa hafta içi o günkü dersleri studyStartTime sonrası mola aralıklarıyla tekrar ettir.',
+      '3. Analizde zayıf konulara 50-60 dk ve priority:"high", güçlü konulara 30 dk ve quiz ver.',
+      '4. Hafta sonuna genel tekrar ve quiz ekle (toplam 14-20 etkinlik).',
+    ].join('\n');
+
+    const promptPayload = {
+      mode: body.mode,
+      currentDateText: body.currentDateText,
+      weekDates: body.weekDates,
+      studyStartTime: body.studyStartTime || body.schoolTimetable?.studyStartTime || '16:30',
+      schoolTimetable: body.schoolTimetable || null,
+      diagnosticSummary: body.diagnosticSummary || null,
+      coveredTopics: body.coveredTopics,
+    };
+
+    const scheduleSchema = {
+      type: Type.OBJECT,
+      properties: {
+        coachNote: {
+          type: Type.STRING,
+          description: 'Kısa Türkçe haftalık strateji notu.',
+        },
+        events: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              date: { type: Type.STRING, description: 'weekDates içinden YYYY-MM-DD' },
+              topicId: { type: Type.STRING, description: 'coveredTopics içindeki topicId' },
+              activityType: { type: Type.STRING, description: '"topic" veya "quiz"' },
+              targetMinutes: { type: Type.INTEGER, description: '30-90 dk' },
+              startTimeLabel: { type: Type.STRING, description: 'Örn: "16:30 - 17:15"' },
+              priority: { type: Type.STRING, description: '"high" veya "normal"' },
+            },
+            required: ['date', 'topicId', 'activityType', 'targetMinutes', 'startTimeLabel', 'priority'],
+          },
+        },
+      },
+      required: ['coachNote', 'events'],
+    };
+
+    try {
+      const response = await enqueueDeviceRequest(deviceId, () =>
+        callGeminiWithBackoff(
+          (model) =>
+            ai.models.generateContent({
+              model,
+              contents: JSON.stringify(promptPayload),
+              config: {
+                systemInstruction,
+                responseMimeType: 'application/json',
+                responseSchema: scheduleSchema,
+                abortSignal: AbortSignal.timeout(22000),
+              },
+            }),
+          { logLabel: '/api/ai-schedule' }
+        )
+      );
+      const text = (response.text ?? '{}').trim();
+      const parsed = JSON.parse(text) as { coachNote?: string; events?: unknown[] };
+      if (Array.isArray(parsed?.events) && parsed.events.length > 0) {
+        res.json(parsed);
+        return;
+      }
+      res.status(502).json({ error: BUSY_ERROR_MESSAGE });
+    } catch (err) {
+      const info = extractApiErrorInfo(err);
+      res.status(info.status).json({ error: info.message });
+    }
+  });
+
+  // Unlimited AI Paragraph Question Generator for Paragraf Çözme İstasyonu
+  app.post('/api/ai-generate-paragraphs', async (req, res) => {
+    const deviceId = resolveDeviceId(req, res);
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey) {
+      res.status(503).json({
+        error:
+          'Paragraf sorusu üretmek için GEMINI_API_KEY tanımlı değil. Lütfen Settings > Secrets panelinden API anahtarınızı ekleyin.',
+      });
+      return;
+    }
+
+    const body = req.body as {
+      subtopicId?: string;
+      subtopicTitle?: string;
+      groupId?: string;
+      difficulty?: 'kolay' | 'orta' | 'lgs-zor';
+      count?: number;
+      batchIndex?: number;
+    };
+
+    const subtopicId = typeof body?.subtopicId === 'string' && body.subtopicId ? body.subtopicId : 'ana-dusunce';
+    const subtopicTitle =
+      typeof body?.subtopicTitle === 'string' && body.subtopicTitle
+        ? body.subtopicTitle
+        : 'Ana Düşünce & İleti';
+    const groupId = typeof body?.groupId === 'string' && body.groupId ? body.groupId : 'A';
+    const difficulty =
+      body?.difficulty === 'kolay' || body?.difficulty === 'lgs-zor' ? body.difficulty : 'orta';
+    const count = Math.min(10, Math.max(1, Number(body?.count) || 5));
+    const batchIndex = Math.max(1, Number(body?.batchIndex) || 1);
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const difficultyLabel =
+      difficulty === 'kolay' ? 'Kolay' : difficulty === 'lgs-zor' ? 'LGS Zor' : 'Orta';
+
+    const themeSeeds = [
+      'bilim tarihi, çevre bilinci, okuma kültürü, şehirleşme',
+      'sanat, teknoloji etiği, empati, yerel zanaatlar',
+      'uzay gözlemi, mimari miras, yapay zeka, zaman yönetimi',
+      'ekoloji, klasik müzik, toplumsal dayanışma, dil zenginliği',
+      'denizcilik, tarım tarihi, yaratıcı düşünme, gönüllülük',
+    ];
+    const themeHint = themeSeeds[(batchIndex - 1) % themeSeeds.length];
+
+    const systemInstruction = [
+      'MEB 8. sınıf LGS Türkçe ölçme-değerlendirme uzmanısın.',
+      `Konu: "${subtopicTitle}", Zorluk: ${difficultyLabel}, Seri: #${batchIndex}.`,
+      `Tam ${count} adet özgün, telifsiz, 75-130 kelimelik akıcı paragraf sorusu üret.`,
+      `Temalar: ${themeHint}.`,
+      subtopicId === 'coklu-metin'
+        ? 'Bu konu için ikinci metni (secondPassage) de doldur.'
+        : 'Tek metin üret, secondPassage boş bırak.',
+      'Her soruda 4 güçlü seçenek, kesin tek doğru (correctIndex 0-3) ve kısa adım adım explanation yaz.',
+    ].join('\n');
+
+    const questionSchema = {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          passage: { type: Type.STRING, description: '75-130 kelimelik özgün Türkçe paragraf metni' },
+          secondPassage: { type: Type.STRING, description: 'Çoklu metin sorularında II. Metin (diğerlerinde boş)' },
+          question: { type: Type.STRING, description: 'LGS Türkçe soru kökü' },
+          options: {
+            type: Type.ARRAY,
+            items: { type: Type.STRING },
+            description: 'Tam 4 şık (A, B, C, D içerikleri)',
+          },
+          correctIndex: { type: Type.INTEGER, description: 'Doğru şık indeksi 0, 1, 2 veya 3' },
+          explanation: { type: Type.STRING, description: 'Doğru cevabın ve çeldirici elemesinin kısa açıklaması' },
+        },
+        required: ['passage', 'question', 'options', 'correctIndex', 'explanation'],
+      },
+    };
+
+    try {
+      const response = await enqueueDeviceRequest(deviceId, () =>
+        callGeminiWithBackoff(
+          (model) =>
+            ai.models.generateContent({
+              model,
+              contents: `Konu: ${subtopicTitle} (Grup ${groupId}), Zorluk: ${difficultyLabel}, Paket: ${batchIndex}, Adet: ${count}`,
+              config: {
+                systemInstruction,
+                responseMimeType: 'application/json',
+                responseSchema: questionSchema,
+                abortSignal: AbortSignal.timeout(35000),
+              },
+            }),
+          { logLabel: '/api/ai-generate-paragraphs' }
+        )
+      );
+
+      const text = (response.text ?? '[]').trim();
+      const parsed = JSON.parse(text) as unknown[];
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        res.status(502).json({ error: BUSY_ERROR_MESSAGE });
+        return;
+      }
+
+      const stamp = Date.now().toString(36);
+      const items = parsed.map((q, idx) => ({
+        ...(typeof q === 'object' && q !== null ? q : {}),
+        id: `prg-ai-${subtopicId}-b${batchIndex}-${idx + 1}-${stamp}`,
+        subtopicId,
+        groupId,
+        difficulty,
+        source: 'ai',
+      }));
+
+      res.json({ questions: items });
+    } catch (err) {
+      const info = extractApiErrorInfo(err);
+      res.status(info.status).json({ error: info.message });
+    }
   });
 
   if (process.env.NODE_ENV !== 'production') {

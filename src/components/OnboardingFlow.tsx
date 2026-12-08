@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
@@ -61,6 +61,8 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
   const [studentName, setStudentName] = useState(initialName);
   const [discoverySource, setDiscoverySource] = useState('Arkadaş Tavsiyesi');
   const [nameError, setNameError] = useState(false);
+  const onIntroCompleteRef = useRef(onIntroComplete);
+  onIntroCompleteRef.current = onIntroComplete;
 
   // Reset & play black-screen logo -> slide left -> wordmark -> shrink to top-left corner intro
   useEffect(() => {
@@ -82,9 +84,9 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({
 
   useEffect(() => {
     if (isOpen && introPhase === 'done') {
-      onIntroComplete?.();
+      onIntroCompleteRef.current?.();
     }
-  }, [isOpen, introPhase, onIntroComplete]);
+  }, [isOpen, introPhase]);
 
   if (!isOpen) return null;
 

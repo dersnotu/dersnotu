@@ -3,8 +3,10 @@ import {
   AlertCircle,
   ArrowLeft,
   Award,
+  BookmarkPlus,
   BookOpenCheck,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -22,7 +24,9 @@ import { getLgsQuestionsByYear, LGS_EXAM_YEARS } from '../data/pastExams';
 import { SUBJECTS } from '../data/subjects';
 import { SubjectId } from '../types/curriculum';
 import { LgsExamSection, LgsExamYear, LgsPastQuestion } from '../types/pastExams';
-import { solveLgsQuestionWithAi } from '../utils/lgsAiSolver';
+import { ErrorReason } from '../types/paragraph';
+import { solveLgsQuestionWithAi, useAiCooldownSeconds } from '../utils/lgsAiSolver';
+import { saveWrongEntry } from '../utils/paragraphDb';
 import { LgsVisualRenderer } from './LgsVisualRenderer';
 
 interface LgsPastExamsViewProps {
@@ -105,6 +109,9 @@ export const LgsPastExamsView: React.FC<LgsPastExamsViewProps> = ({
   const [aiLoadingMap, setAiLoadingMap] = useState<Record<string, boolean>>({});
   const [aiStreamingMap, setAiStreamingMap] = useState<Record<string, string>>({});
   const [aiErrorMap, setAiErrorMap] = useState<Record<string, string>>({});
+  const [wrongSavedMap, setWrongSavedMap] = useState<Record<string, boolean>>({});
+  const cooldownSec = useAiCooldownSeconds();
+  const anyAiLoading = Object.values(aiLoadingMap).some(Boolean);
 
   useEffect(() => {
     setSectionFilter(initialSection);
@@ -225,6 +232,28 @@ export const LgsPastExamsView: React.FC<LgsPastExamsViewProps> = ({
     });
   };
 
+  const handleSaveToWrongNotebook = async (
+    q: LgsPastQuestion,
+    pickedIdx: number | null,
+    reason: ErrorReason
+  ) => {
+    const subj = getSubjectInfo(q.subjectId);
+    await saveWrongEntry({
+      questionId: q.id,
+      sourceType: 'past',
+      subjectLabel: `${q.year} LGS · ${subj.shortName}`,
+      topicLabel: q.kazanim || `Soru ${q.questionNumber}`,
+      passage: q.passage,
+      question: q.question,
+      options: q.options,
+      correctIndex: q.correctIndex,
+      userSelectedIndex: pickedIdx,
+      explanation: aiSolutions[q.id] || q.kazanim || 'LGS Çıkmış Soru',
+      reason,
+    });
+    setWrongSavedMap((prev) => ({ ...prev, [q.id]: true }));
+  };
+
   const handleRequestAiSolution = async (q: LgsPastQuestion, forceRefresh = false) => {
     const currentlyOpen = Boolean(aiOpenMap[q.id]);
     const hasCached = Boolean(aiSolutions[q.id]);
@@ -239,7 +268,7 @@ export const LgsPastExamsView: React.FC<LgsPastExamsViewProps> = ({
       return;
     }
 
-    if (aiLoadingMap[q.id]) return;
+    if (aiLoadingMap[q.id] || anyAiLoading || cooldownSec > 0) return;
 
     setAiErrorMap((prev) => {
       const next = { ...prev };
@@ -653,39 +682,82 @@ export const LgsPastExamsView: React.FC<LgsPastExamsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => void handleRequestAiSolution(q)}
-                        disabled={isAiLoading}
-                        className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold accent-soft-bg border border-[var(--accent)]/35 hover:border-[var(--accent)] text-[var(--text-primary)] transition-colors whitespace-nowrap disabled:opacity-75"
+                        disabled={
+                          isAiLoading ||
+                          (!aiSolution && (anyAiLoading || cooldownSec > 0))
+                        }
+                        className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold accent-soft-bg border border-[var(--accent)]/35 hover:border-[var(--accent)] text-[var(--text-primary)] transition-colors whitespace-nowrap disabled:opacity-65"
                       >
                         {isAiLoading ? (
                           <>
                             <Loader2 className="w-4 h-4 animate-spin accent-text shrink-0" />
-                            <span>Çözümleniyor...</span>
+                            <span>AI Çözümlüyor...</span>
                           </>
                         ) : isAiOpen && aiSolution ? (
                           <>
                             <EyeOff className="w-4 h-4 accent-text shrink-0" />
-                            <span>Çözüm Açıklamasını Gizle</span>
+                            <span>AI Soru Çözümlemeyi Gizle</span>
                             <ChevronUp className="w-3.5 h-3.5 opacity-75" />
+                          </>
+                        ) : !aiSolution && cooldownSec > 0 ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin accent-text shrink-0" />
+                            <span>Bekleyin ({cooldownSec} sn)</span>
                           </>
                         ) : (
                           <>
                             <Sparkles className="w-4 h-4 accent-text shrink-0" />
-                            <span>Çözüm Açıklamasını Göster</span>
+                            <span>AI Soru Çözümleme</span>
                             <ChevronDown className="w-3.5 h-3.5 opacity-75" />
                           </>
                         )}
                       </button>
 
-                      {isAiOpen && aiSolution && !isAiLoading && (
-                        <button
-                          type="button"
-                          onClick={() => void handleRequestAiSolution(q, true)}
-                          className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Yeniden Çöz</span>
-                        </button>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isAiOpen && aiSolution && !isAiLoading && (
+                          <button
+                            type="button"
+                            disabled={anyAiLoading || cooldownSec > 0}
+                            onClick={() => void handleRequestAiSolution(q, true)}
+                            className="min-h-[36px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors whitespace-nowrap disabled:opacity-55"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>{cooldownSec > 0 ? `Bekleyin (${cooldownSec} sn)` : 'Yeniden Çöz'}</span>
+                          </button>
+                        )}
+
+                        {!wrongSavedMap[q.id] ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <BookmarkPlus className="w-3.5 h-3.5 accent-text" />
+                            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                              Yanlış Defterine Ekle:
+                            </span>
+                            {(['Dikkat', 'Bilgi Eksiği', 'Süre', 'Yorum'] as ErrorReason[]).map(
+                              (reason) => (
+                                <button
+                                  key={reason}
+                                  type="button"
+                                  onClick={() =>
+                                    void handleSaveToWrongNotebook(
+                                      q,
+                                      typeof picked === 'number' ? picked : null,
+                                      reason
+                                    )
+                                  }
+                                  className="px-2 py-1 rounded-lg text-[10px] font-semibold liquid-glass-subtle border border-[var(--glass-border-outer)] hover:border-[var(--accent)] text-[var(--text-primary)]"
+                                >
+                                  {reason}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Yanlış Defterinde</span>
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {isAiOpen && (isAiLoading || aiPartial || aiSolution || aiError) && (

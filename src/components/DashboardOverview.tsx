@@ -2,11 +2,17 @@ import React from 'react';
 import {
   ArrowRight,
   Bookmark,
+  BookmarkCheck,
   BookOpenCheck,
+  BookOpenText,
+  Calculator,
   CheckCircle2,
+  Gauge,
+  GraduationCap,
   PenTool,
   Play,
   Sparkles,
+  Wrench,
 } from 'lucide-react';
 import {
   ALL_UNITS,
@@ -18,6 +24,7 @@ import {
 import { SUBJECTS } from '../data/subjects';
 import { QuizScoreRecord, SubjectId, TopicUnit } from '../types/curriculum';
 import { LgsExamSection } from '../types/pastExams';
+import { SkillToolTabId } from './SkillsToolsHub';
 import { SubjectIcon } from './SubjectIcons';
 
 interface DashboardOverviewProps {
@@ -32,6 +39,8 @@ interface DashboardOverviewProps {
   onStartMixedQuiz: (subjectId?: SubjectId) => void;
   onOpenWhiteboard: () => void;
   onOpenPastExams: (section?: LgsExamSection | 'all') => void;
+  onOpenParagraphStation: (subtopicId?: string | null) => void;
+  onOpenSkillsTools: (tab?: SkillToolTabId) => void;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
@@ -46,6 +55,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onStartMixedQuiz,
   onOpenWhiteboard,
   onOpenPastExams,
+  onOpenParagraphStation,
+  onOpenSkillsTools,
 }) => {
   const totalTopics = ALL_UNITS.length;
   const completedCount = completedTopicIds.length;
@@ -157,6 +168,85 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           </button>
         </div>
       </section>
+
+      {/* Featured Paragraf Çözme İstasyonu & Beceri Araçları */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="rounded-3xl liquid-glass p-5 sm:p-6 flex flex-col justify-between gap-4 border border-[var(--accent)]/30">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-semibold accent-text">
+              <BookOpenText className="w-4 h-4 shrink-0" />
+              <span>Türkçe · 4 Ana Grup · 20 Alt Konu · 1000+ Soru Kapasitesi</span>
+            </div>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)]">
+              Paragraf Çözme İstasyonu
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+              4 ana grup ve 20 alt konuya dengeli dağıtılmış 1.000 hazır LGS sorusu, metin üzerinde
+              sarı/yeşil/mavi fosforlu kalemle işaretleme ve otomatik WPM okuma hızı ölçümü.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onOpenParagraphStation()}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold accent-bg shadow-sm whitespace-nowrap"
+            >
+              <BookOpenText className="w-4 h-4 shrink-0" />
+              <span>Paragraf İstasyonunu Aç</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenSkillsTools('speed-reading')}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold liquid-glass-subtle text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap"
+            >
+              <Gauge className="w-3.5 h-3.5 accent-text" />
+              <span>Hızlı Okuma &amp; WPM</span>
+            </button>
+          </div>
+        </section>
+
+        <section className="rounded-3xl liquid-glass p-5 sm:p-6 flex flex-col justify-between gap-4 border border-[var(--glass-border-outer)]">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-semibold accent-text">
+              <Wrench className="w-4 h-4 shrink-0" />
+              <span>3 Etkileşimli LGS Beceri &amp; Takip Aracı</span>
+            </div>
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)]">
+              Beceri &amp; Araçlar Merkezi
+            </h2>
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+              MEB uyumlu karne &amp; sınav hedefi hesaplayıcı, yazılı konu kontrolü, LGS net takibi ve tam hikayeli hızlı okuma.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {(
+              [
+                { id: 'grade-tracker', label: 'Not & Hedef Takibi', icon: GraduationCap },
+                { id: 'lgs-calculator', label: 'LGS Puan / Net', icon: Calculator },
+                { id: 'speed-reading', label: 'Hızlı Okuma', icon: Gauge },
+                { id: 'wrong-notebook', label: 'Yanlış Defteri', icon: BookmarkCheck },
+              ] as Array<{
+                id: SkillToolTabId;
+                label: string;
+                icon: React.FC<{ className?: string }>;
+              }>
+            ).map((tool) => {
+              const Icon = tool.icon;
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  onClick={() => onOpenSkillsTools(tool.id)}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold liquid-glass-subtle text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors truncate"
+                >
+                  <Icon className="w-3.5 h-3.5 accent-text shrink-0" />
+                  <span className="truncate">{tool.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      </div>
 
       {/* 6 Subject Cards Grid */}
       <section data-tour="lessons" className="space-y-4">

@@ -13,10 +13,12 @@ import {
 } from './components/StudyScheduleView';
 import { StudyEvent } from './types/studySchedule';
 import { OnboardingFlow } from './components/OnboardingFlow';
+import { ParagraphStationView } from './components/ParagraphStationView';
 import { resetPomodoroStorage } from './components/PomodoroPlayer';
 import { ActiveQuizSession, QuizCompletionMeta, QuizModal } from './components/QuizModal';
 import { SettingsPopover } from './components/SettingsPopover';
 import { ConceptFilters, Sidebar } from './components/Sidebar';
+import { SkillsToolsHub, SkillToolTabId } from './components/SkillsToolsHub';
 import { SubjectCatalogBar } from './components/SubjectCatalogBar';
 import {
   formatTimerClock,
@@ -56,12 +58,49 @@ import {
 } from './utils/gpuPerformance';
 import { initButtonPointerEffects } from './utils/buttonGlowTracker';
 import { renderLiquidGlassToCanvas } from './utils/liquidGlassRenderer';
+import { ensureParagraphSeeded } from './utils/paragraphDb';
 import { getWallpaperMatchedAccent } from './utils/wallpaperUtils';
 
 const THEME_STORAGE_KEY = 'dersnotu_lgs_theme_v1';
 const PROGRESS_STORAGE_KEY = 'dersnotu_lgs_progress_v1';
 const TIMER_STORAGE_KEY = 'dersnotu_lgs_timer_v1';
 const ONBOARDING_STORAGE_KEY = 'dersnotu_lgs_onboarding_v1';
+const SESSION_CHECKPOINT_KEY = 'dersnotu_session_checkpoint_v1';
+
+interface SessionCheckpointData {
+  activeSubject: SubjectId | 'all';
+  selectedTopicId: string | null;
+  pastExamsOpen: boolean;
+  studyScheduleOpen: boolean;
+  paragraphStationOpen: boolean;
+  skillsToolsOpen: boolean;
+  skillsInitialTab: SkillToolTabId;
+  quizSession: ActiveQuizSession | null;
+  timerRunning: boolean;
+  timerSecondsLeft: number;
+}
+
+const SUBJECT_CHECKPOINT_PREFIX = 'dersnotu_subject_cp_';
+
+const SUBJECT_NAMES_MAP: Record<SubjectId, string> = {
+  turkce: 'Türkçe',
+  matematik: 'Matematik',
+  fen: 'Fen Bilimleri',
+  inkilap: 'T.C. İnkılap Tarihi',
+  din: 'Din Kültürü',
+  ingilizce: 'Yabancı Dil (İngilizce)',
+};
+
+interface SubjectCheckpointData {
+  subjectId: SubjectId;
+  subjectTitle: string;
+  topicId: string | null;
+  topicTitle: string | null;
+  activeQuizSession?: ActiveQuizSession | null;
+  pastExamsOpen?: boolean;
+  pastExamsSection?: LgsExamSection | 'all';
+  timestamp: number;
+}
 
 function getTodayDateString(): string {
   return new Date().toISOString().slice(0, 10);
@@ -298,6 +337,13 @@ export default function App() {
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [pastExamsOpen, setPastExamsOpen] = useState(false);
   const [studyScheduleOpen, setStudyScheduleOpen] = useState(false);
+  const [paragraphStationOpen, setParagraphStationOpen] = useState(false);
+  const [paragraphInitialSubtopic, setParagraphInitialSubtopic] = useState<string | null>(null);
+  const [paragraphLaunchNonce, setParagraphLaunchNonce] = useState(0);
+  const [skillsToolsOpen, setSkillsToolsOpen] = useState(false);
+  const [skillsInitialTab, setSkillsInitialTab] = useState<SkillToolTabId>('speed-reading');
+  const [skillsLaunchNonce, setSkillsLaunchNonce] = useState(0);
+
   const [activeScheduleEvent, setActiveScheduleEvent] = useState<{
     id: string;
     topicTitle: string;
@@ -326,6 +372,10 @@ export default function App() {
       // ignore
     }
   }, [activeScheduleEvent]);
+
+  useEffect(() => {
+    void ensureParagraphSeeded();
+  }, []);
   const [pastExamsSection, setPastExamsSection] = useState<LgsExamSection | 'all'>('all');
   const [catalogViewOpen, setCatalogViewOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -398,6 +448,100 @@ export default function App() {
   const [boardRedoStack, setBoardRedoStack] = useState<BoardElement[]>([]);
 
   const [quizSession, setQuizSession] = useState<ActiveQuizSession | null>(null);
+
+  const [pendingCheckpoint, setPendingCheckpoint] = useState<SessionCheckpointData | null>(() => {
+    try {
+      const raw = localStorage.getItem(SESSION_CHECKPOINT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SessionCheckpointData;
+        if (
+          parsed.selectedTopicId !== null ||
+          parsed.pastExamsOpen ||
+          parsed.studyScheduleOpen ||
+          parsed.paragraphStationOpen ||
+          parsed.skillsToolsOpen ||
+          parsed.quizSession !== null ||
+          parsed.timerRunning
+        ) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  });
+
+  const [showRecoveryModal, setShowRecoveryModal] = useState<boolean>(() => pendingCheckpoint !== null);
+  const [pendingSubjectCheckpoint, setPendingSubjectCheckpoint] = useState<SubjectCheckpointData | null>(null);
+
+  useEffect(() => {
+    const isNonTrivial =
+      selectedTopicId !== null ||
+      pastExamsOpen ||
+      studyScheduleOpen ||
+      paragraphStationOpen ||
+      skillsToolsOpen ||
+      quizSession !== null ||
+      timer.isRunning;
+
+    if (isNonTrivial) {
+      const data: SessionCheckpointData = {
+        activeSubject,
+        selectedTopicId,
+        pastExamsOpen,
+        studyScheduleOpen,
+        paragraphStationOpen,
+        skillsToolsOpen,
+        skillsInitialTab,
+        quizSession,
+        timerRunning: timer.isRunning,
+        timerSecondsLeft: timer.secondsLeft,
+      };
+      try {
+        localStorage.setItem(SESSION_CHECKPOINT_KEY, JSON.stringify(data));
+      } catch {
+        // ignore
+      }
+
+      // Per-subject checkpoint save
+      if (activeSubject !== 'all' && (selectedTopicId !== null || quizSession !== null)) {
+        const topicObj = ALL_UNITS.find((u) => u.id === selectedTopicId);
+        const subjData: SubjectCheckpointData = {
+          subjectId: activeSubject,
+          subjectTitle: SUBJECT_NAMES_MAP[activeSubject] || activeSubject,
+          topicId: selectedTopicId,
+          topicTitle: topicObj ? `${topicObj.unitNumber}. Ünite: ${topicObj.topicTitle}` : null,
+          activeQuizSession: quizSession,
+          pastExamsOpen,
+          pastExamsSection,
+          timestamp: Date.now(),
+        };
+        try {
+          localStorage.setItem(SUBJECT_CHECKPOINT_PREFIX + activeSubject, JSON.stringify(subjData));
+        } catch {
+          // ignore
+        }
+      }
+    } else {
+      try {
+        localStorage.removeItem(SESSION_CHECKPOINT_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  }, [
+    activeSubject,
+    selectedTopicId,
+    pastExamsOpen,
+    studyScheduleOpen,
+    paragraphStationOpen,
+    skillsToolsOpen,
+    skillsInitialTab,
+    quizSession,
+    timer.isRunning,
+    timer.secondsLeft,
+  ]);
   const timerSoundRef = useRef(theme.timerSoundId ?? 'crystal');
 
   useEffect(() => {
@@ -854,14 +998,16 @@ export default function App() {
     return ALL_UNITS.find((u) => u.id === selectedTopicId) ?? null;
   }, [selectedTopicId]);
 
-  const handleSelectSubject = (subject: SubjectId | 'all') => {
+  const proceedSelectSubject = (subject: SubjectId, targetTopicId: string | null = null) => {
     setPastExamsOpen(false);
     setStudyScheduleOpen(false);
+    setParagraphStationOpen(false);
+    setSkillsToolsOpen(false);
     setActiveSubject(subject);
     setUnitFilter('all');
     setCatalogViewOpen(false);
-    if (subject === 'all') {
-      setSelectedTopicId(null);
+    if (targetTopicId) {
+      setSelectedTopicId(targetTopicId);
     } else {
       const units = getUnitsBySubject(subject);
       if (units.length > 0) {
@@ -871,9 +1017,43 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: effectiveLowSystemMode ? 'auto' : 'smooth' });
   };
 
+  const handleSelectSubject = (subject: SubjectId | 'all', bypassPrompt = false) => {
+    if (subject === 'all') {
+      setPastExamsOpen(false);
+      setStudyScheduleOpen(false);
+      setParagraphStationOpen(false);
+      setSkillsToolsOpen(false);
+      setActiveSubject('all');
+      setSelectedTopicId(null);
+      setUnitFilter('all');
+      setCatalogViewOpen(false);
+      window.scrollTo({ top: 0, behavior: effectiveLowSystemMode ? 'auto' : 'smooth' });
+      return;
+    }
+
+    if (!bypassPrompt) {
+      try {
+        const raw = localStorage.getItem(SUBJECT_CHECKPOINT_PREFIX + subject);
+        if (raw) {
+          const parsed = JSON.parse(raw) as SubjectCheckpointData;
+          if (parsed && (parsed.topicId !== null || parsed.activeQuizSession)) {
+            setPendingSubjectCheckpoint(parsed);
+            return;
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    proceedSelectSubject(subject);
+  };
+
   const handleSelectTopic = (topic: TopicUnit) => {
     setPastExamsOpen(false);
     setStudyScheduleOpen(false);
+    setParagraphStationOpen(false);
+    setSkillsToolsOpen(false);
     setActiveSubject(topic.subjectId);
     setSelectedTopicId(topic.id);
     setUnitFilter('all');
@@ -885,6 +1065,8 @@ export default function App() {
     setPastExamsSection(section);
     setPastExamsOpen(true);
     setStudyScheduleOpen(false);
+    setParagraphStationOpen(false);
+    setSkillsToolsOpen(false);
     setActiveSubject('all');
     setSelectedTopicId(null);
     setCatalogViewOpen(false);
@@ -894,6 +1076,36 @@ export default function App() {
 
   const handleOpenStudySchedule = () => {
     setStudyScheduleOpen(true);
+    setPastExamsOpen(false);
+    setParagraphStationOpen(false);
+    setSkillsToolsOpen(false);
+    setActiveSubject('all');
+    setSelectedTopicId(null);
+    setCatalogViewOpen(false);
+    setDrawerOpen(false);
+    window.scrollTo({ top: 0, behavior: effectiveLowSystemMode ? 'auto' : 'smooth' });
+  };
+
+  const handleOpenParagraphStation = (subtopicId: string | null = null) => {
+    setParagraphInitialSubtopic(subtopicId);
+    setParagraphLaunchNonce((n) => n + 1);
+    setParagraphStationOpen(true);
+    setSkillsToolsOpen(false);
+    setStudyScheduleOpen(false);
+    setPastExamsOpen(false);
+    setActiveSubject('all');
+    setSelectedTopicId(null);
+    setCatalogViewOpen(false);
+    setDrawerOpen(false);
+    window.scrollTo({ top: 0, behavior: effectiveLowSystemMode ? 'auto' : 'smooth' });
+  };
+
+  const handleOpenSkillsTools = (tab: SkillToolTabId = 'speed-reading') => {
+    setSkillsInitialTab(tab);
+    setSkillsLaunchNonce((n) => n + 1);
+    setSkillsToolsOpen(true);
+    setParagraphStationOpen(false);
+    setStudyScheduleOpen(false);
     setPastExamsOpen(false);
     setActiveSubject('all');
     setSelectedTopicId(null);
@@ -1134,6 +1346,13 @@ export default function App() {
 
     setStudyScheduleOpen(false);
     setPastExamsOpen(false);
+    setSkillsToolsOpen(false);
+
+    if (event.activityType === 'paragraph' || event.topicId.startsWith('para:')) {
+      const subId = event.topicId.startsWith('para:') ? event.topicId.slice(5) : null;
+      handleOpenParagraphStation(subId);
+      return;
+    }
 
     if (event.activityType === 'quiz') {
       handleSelectTopic(topic);
@@ -1266,6 +1485,10 @@ export default function App() {
           onOpenPastExams={() => handleOpenPastExams('all')}
           studyScheduleOpen={studyScheduleOpen}
           onOpenStudySchedule={handleOpenStudySchedule}
+          paragraphStationOpen={paragraphStationOpen}
+          onOpenParagraphStation={() => handleOpenParagraphStation(null)}
+          skillsToolsOpen={skillsToolsOpen}
+          onOpenSkillsTools={() => handleOpenSkillsTools('speed-reading')}
           units={sidebarUnits}
           completedTopicIds={progress.completedTopicIds}
           favoriteTopicIds={progress.favoriteTopicIds}
@@ -1286,7 +1509,12 @@ export default function App() {
 
         <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-10 py-4 sm:py-8 pb-24 sm:pb-16 flex flex-col">
           <div className="flex-1">
-            {!pastExamsOpen && !studyScheduleOpen && activeSubject !== 'all' && selectedTopic && (
+            {!pastExamsOpen &&
+              !studyScheduleOpen &&
+              !paragraphStationOpen &&
+              !skillsToolsOpen &&
+              activeSubject !== 'all' &&
+              selectedTopic && (
               <SubjectCatalogBar
                 subjectId={activeSubject}
                 units={getUnitsBySubject(activeSubject)}
@@ -1306,6 +1534,21 @@ export default function App() {
               <StudyScheduleView
                 onGoHome={() => setStudyScheduleOpen(false)}
                 onStartEvent={handleStartScheduleEvent}
+                onOpenWhiteboard={() => setWhiteboardOpen(true)}
+              />
+            ) : paragraphStationOpen ? (
+              <ParagraphStationView
+                initialSubtopicId={paragraphInitialSubtopic}
+                initialNonce={paragraphLaunchNonce}
+                onGoHome={() => handleSelectSubject('all')}
+                onOpenWhiteboard={() => setWhiteboardOpen(true)}
+                onOpenWrongNotebook={() => handleOpenSkillsTools('wrong-notebook')}
+              />
+            ) : skillsToolsOpen ? (
+              <SkillsToolsHub
+                initialTab={skillsInitialTab}
+                initialNonce={skillsLaunchNonce}
+                onGoHome={() => handleSelectSubject('all')}
               />
             ) : pastExamsOpen ? (
               <LgsPastExamsView
@@ -1338,6 +1581,7 @@ export default function App() {
                 onSelectTopic={handleSelectTopic}
                 onOpenUnitDrawer={() => setDrawerOpen(true)}
                 onOpenWhiteboard={() => setWhiteboardOpen(true)}
+                onOpenParagraphStation={() => handleOpenParagraphStation(null)}
                 onGoHome={() => handleSelectSubject('all')}
               />
             ) : (
@@ -1353,6 +1597,8 @@ export default function App() {
                 onStartMixedQuiz={handleStartMixedQuiz}
                 onOpenWhiteboard={() => setWhiteboardOpen(true)}
                 onOpenPastExams={handleOpenPastExams}
+                onOpenParagraphStation={handleOpenParagraphStation}
+                onOpenSkillsTools={handleOpenSkillsTools}
               />
             )}
           </div>
@@ -1478,6 +1724,9 @@ export default function App() {
           setActiveSubject('all');
           setSelectedTopicId(null);
           setPastExamsOpen(false);
+          setStudyScheduleOpen(false);
+          setParagraphStationOpen(false);
+          setSkillsToolsOpen(false);
           setDrawerOpen(false);
           setTourOpen(false);
           setOnboarding({ completed: false, studentName: '' });
@@ -1573,6 +1822,133 @@ export default function App() {
             </button>
           </div>
         </aside>
+      )}
+      {/* Session Recovery Prompt Modal */}
+      {showRecoveryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-glass-enter">
+          <div className="w-full max-w-md rounded-3xl liquid-glass-elevated p-6 sm:p-7 space-y-5 border border-[var(--glass-border)] shadow-2xl">
+            <div className="w-12 h-12 rounded-2xl accent-soft-bg border border-[var(--accent)]/30 flex items-center justify-center mx-auto shadow-sm">
+              <Clock className="w-6 h-6 accent-text" />
+            </div>
+            <div className="text-center space-y-2">
+              <h3 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)]">
+                Kaldığın yerden devam edilsin mi?
+              </h3>
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                Daha önceki oturumunda yarım kalan bir test, açık ders notu, program veya sayaç etkinliği tespit ettik. Kaldığın yerden anında devam edebilirsin.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (pendingCheckpoint) {
+                    setActiveSubject(pendingCheckpoint.activeSubject);
+                    setSelectedTopicId(pendingCheckpoint.selectedTopicId);
+                    setPastExamsOpen(pendingCheckpoint.pastExamsOpen);
+                    setStudyScheduleOpen(pendingCheckpoint.studyScheduleOpen);
+                    setParagraphStationOpen(pendingCheckpoint.paragraphStationOpen);
+                    setSkillsToolsOpen(pendingCheckpoint.skillsToolsOpen);
+                    setSkillsInitialTab(pendingCheckpoint.skillsInitialTab);
+                    if (pendingCheckpoint.quizSession) {
+                      setQuizSession(pendingCheckpoint.quizSession);
+                    }
+                    if (pendingCheckpoint.timerRunning) {
+                      setTimer((prev) => ({ ...prev, isRunning: true }));
+                    }
+                  }
+                  setShowRecoveryModal(false);
+                  setPendingCheckpoint(null);
+                  try {
+                    localStorage.removeItem(SESSION_CHECKPOINT_KEY);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold accent-bg shadow-sm"
+              >
+                <span>Evet, Devam Et</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRecoveryModal(false);
+                  setPendingCheckpoint(null);
+                  try {
+                    localStorage.removeItem(SESSION_CHECKPOINT_KEY);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold liquid-glass-subtle border border-[var(--glass-border-outer)] text-[var(--text-primary)] hover:border-[var(--accent)]"
+              >
+                <span>Hayır, Ana Sayfa</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subject-Specific Resume Prompt Modal */}
+      {pendingSubjectCheckpoint && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-glass-enter">
+          <div className="w-full max-w-md rounded-3xl liquid-glass-elevated p-6 sm:p-7 space-y-5 border border-[var(--glass-border)] shadow-2xl">
+            <div className="w-12 h-12 rounded-2xl accent-soft-bg border border-[var(--accent)]/30 flex items-center justify-center mx-auto shadow-sm">
+              <Clock className="w-6 h-6 accent-text" />
+            </div>
+            <div className="text-center space-y-2">
+              <h3 className="font-display text-lg sm:text-xl font-bold text-[var(--text-primary)]">
+                {pendingSubjectCheckpoint.subjectTitle} Dersinde Kaldığın Yerden Devam Edilsin mi?
+              </h3>
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                Bu derste daha önce{' '}
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {pendingSubjectCheckpoint.topicTitle || 'Konu / Test'}
+                </span>{' '}
+                üzerinde çalışıyordun. Kaldığın konuya ve teste anında dönebilir veya üniteyi baştan açabilirsin.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  proceedSelectSubject(
+                    pendingSubjectCheckpoint.subjectId,
+                    pendingSubjectCheckpoint.topicId
+                  );
+                  if (pendingSubjectCheckpoint.activeQuizSession) {
+                    setQuizSession(pendingSubjectCheckpoint.activeQuizSession);
+                  }
+                  if (pendingSubjectCheckpoint.pastExamsOpen) {
+                    setPastExamsOpen(true);
+                    setPastExamsSection(pendingSubjectCheckpoint.pastExamsSection || 'all');
+                  }
+                  setPendingSubjectCheckpoint(null);
+                }}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold accent-bg shadow-sm"
+              >
+                <span>Evet, Kaldığım Yerden</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.removeItem(
+                      SUBJECT_CHECKPOINT_PREFIX + pendingSubjectCheckpoint.subjectId
+                    );
+                  } catch {
+                    // ignore
+                  }
+                  proceedSelectSubject(pendingSubjectCheckpoint.subjectId, null);
+                  setPendingSubjectCheckpoint(null);
+                }}
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold liquid-glass-subtle border border-[var(--glass-border-outer)] text-[var(--text-primary)] hover:border-[var(--accent)]"
+              >
+                <span>1. Üniteden Başla</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
     </MotionConfig>

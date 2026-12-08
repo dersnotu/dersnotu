@@ -13,6 +13,11 @@ import {
 } from 'lucide-react';
 import { getSubjectInfo } from '../data/curriculum';
 import { TopicUnit } from '../types/curriculum';
+import {
+  AI_BUSY_ERROR_MESSAGE,
+  enqueueAiRequest,
+  useAiCooldownSeconds,
+} from '../utils/lgsAiSolver';
 
 interface ChatMessage {
   id: string;
@@ -31,7 +36,7 @@ interface AiTutorWidgetProps {
   topic: TopicUnit | null;
 }
 
-const DAILY_AI_LIMIT = 15;
+const DAILY_AI_LIMIT = 25;
 const DEVICE_ID_STORAGE_KEY = 'dersnotu_ai_device_id_v1';
 const AI_QUOTA_STORAGE_KEY = 'dersnotu_ai_daily_quota_v1';
 const DEVICE_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -163,6 +168,7 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastContextId, setLastContextId] = useState<string | null>(null);
+  const cooldownSec = useAiCooldownSeconds();
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -228,13 +234,13 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
 
   const sendPrompt = async (promptText: string, isRetry = false) => {
     const trimmed = promptText.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || loading || cooldownSec > 0) return;
 
     const currentQuota = readLocalDailyQuota();
     if (currentQuota.remaining <= 0) {
       setQuota(currentQuota);
       setErrorMsg(
-        'Bu cihaz için günlük 15 soru hakkın doldu. Yarın yeni 15 soru hakkıyla tekrar sorabilirsin.'
+        'Bu cihaz için günlük 25 soru hakkın doldu. Yarın yeni 25 soru hakkıyla tekrar sorabilirsin.'
       );
       return;
     }
@@ -256,7 +262,8 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
     setLoading(true);
 
     try {
-      const response = await fetch('/api/ai-tutor', {
+      await enqueueAiRequest(async () => {
+        const response = await fetch('/api/ai-tutor', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -280,7 +287,7 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
               }
             : undefined,
         }),
-      });
+        });
 
       const contentType = response.headers.get('content-type') ?? '';
 
@@ -386,18 +393,12 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
 
       if (!response.ok || !data.reply) {
         if (response.status === 404) {
-          throw new Error(
-            'Yapay zeka sunucu rotası (/api/ai-tutor) bulunamadı (404). Lütfen sunucunun aktif olduğundan emin olun.'
-          );
+          throw new Error(AI_BUSY_ERROR_MESSAGE);
         }
-        if (response.status === 502 || response.status === 504) {
-          throw new Error(
-            `Sunucu yanıt süresi aşıldı (${response.status}). Lütfen "Tekrar Dene" butonuna basın.`
-          );
+        if (response.status === 429 || response.status === 503 || response.status === 502 || response.status === 504) {
+          throw new Error(data.error || AI_BUSY_ERROR_MESSAGE);
         }
-        throw new Error(
-          data.error || `Sunucu yanıt veremedi (${response.status}). Lütfen tekrar deneyin.`
-        );
+        throw new Error(data.error || AI_BUSY_ERROR_MESSAGE);
       }
 
       const latestLocal = readLocalDailyQuota();
@@ -412,6 +413,7 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
           text: data.reply!,
         },
       ]);
+      });
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : 'Bağlantı hatası oluştu. Lütfen tekrar deneyin.';
@@ -597,7 +599,7 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
                       <button
                         key={action.label}
                         type="button"
-                        disabled={loading || quota.remaining <= 0}
+                        disabled={loading || cooldownSec > 0 || quota.remaining <= 0}
                         onClick={() => void sendPrompt(action.prompt)}
                         className="w-full min-h-[42px] px-3 py-2 rounded-xl liquid-glass-subtle hover:border-[var(--accent)] disabled:opacity-45 disabled:cursor-not-allowed text-left text-xs font-semibold text-[var(--text-primary)] flex items-center gap-2 transition-colors"
                       >
@@ -652,11 +654,12 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
                       {lastFailedPrompt && (
                         <button
                           type="button"
+                          disabled={loading || cooldownSec > 0}
                           onClick={() => void sendPrompt(lastFailedPrompt, true)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 disabled:opacity-55 transition-colors"
                         >
                           <RotateCcw className="w-3 h-3" />
-                          <span>Tekrar Dene</span>
+                          <span>{cooldownSec > 0 ? `Bekleyin (${cooldownSec} sn)` : 'Tekrar Dene'}</span>
                         </button>
                       )}
                     </div>
@@ -673,8 +676,9 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
                 <button
                   key={action.label}
                   type="button"
+                  disabled={loading || cooldownSec > 0}
                   onClick={() => void sendPrompt(action.prompt)}
-                  className="px-2.5 py-1 rounded-lg liquid-glass-subtle text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)] whitespace-nowrap shrink-0"
+                  className="px-2.5 py-1 rounded-lg liquid-glass-subtle text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)] disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
                   {action.label}
                 </button>
@@ -685,7 +689,7 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
           {/* Daily Limit Reached Notice */}
           {quota.remaining <= 0 && (
             <div className="mx-3 mb-2 rounded-xl bg-amber-500/12 border border-amber-500/35 px-3 py-2 text-[11px] font-medium text-amber-800 dark:text-amber-200 shrink-0">
-              Bu cihaz için günlük 15 soru hakkın doldu. Yarın saat 00:00’da hakkın yenilenecek.
+              Bu cihaz için günlük 25 soru hakkın doldu. Yarın saat 00:00’da hakkın yenilenecek.
             </div>
           )}
 
@@ -702,7 +706,9 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
               disabled={loading || quota.remaining <= 0}
               placeholder={
                 quota.remaining <= 0
-                  ? 'Bugünkü 15 soru hakkın doldu...'
+                  ? 'Bugünkü 25 soru hakkın doldu...'
+                  : cooldownSec > 0
+                  ? `Yeni soru için ${cooldownSec} sn bekleyin...`
                   : topic
                   ? `${topic.topicTitle} hakkında sor...`
                   : 'Konu veya soru yaz...'
@@ -711,11 +717,17 @@ export const AiTutorWidget: React.FC<AiTutorWidgetProps> = ({ topic }) => {
             />
             <button
               type="submit"
-              disabled={loading || !input.trim() || quota.remaining <= 0}
+              disabled={loading || cooldownSec > 0 || !input.trim() || quota.remaining <= 0}
               aria-label="Soruyu gönder"
               className="w-11 h-11 rounded-xl accent-bg flex items-center justify-center shrink-0 disabled:opacity-45 transition-opacity"
             >
-              <Send className="w-4 h-4" />
+              {loading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : cooldownSec > 0 ? (
+                <span className="text-xs font-bold tabular-nums">{cooldownSec}</span>
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
             </button>
           </form>
           </motion.div>

@@ -14,6 +14,7 @@ import {
   Sparkles,
   Sun,
   Trash2,
+  Type,
   Upload,
   Volume2,
   X,
@@ -29,6 +30,12 @@ import {
 import { getWallpaperMatchedAccent } from '../utils/wallpaperUtils';
 import { getLiquidGlassThumbnailDataUrl } from '../utils/liquidGlassRenderer';
 import { GlassSwitch } from './GlassSwitch';
+import {
+  FONT_COMBINATIONS,
+  FontCombination,
+  applyFontCombination,
+  getStoredFontCombination,
+} from '../utils/typographyConfig';
 
 const ACCENT_SWATCHES = [
   { name: 'İndigo', hex: '#6366f1' },
@@ -76,7 +83,7 @@ const GLASS_COLOR_SWATCHES = [
   { name: 'Gümüş', hex: '#64748b' },
 ];
 
-type SettingsTab = 'appearance' | 'backgrounds' | 'audio';
+type SettingsTab = 'appearance' | 'typography' | 'backgrounds' | 'audio';
 
 interface SettingsPopoverProps {
   isOpen: boolean;
@@ -114,6 +121,7 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
   onReplaySetup,
 }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>('appearance');
+  const [currentFontCombo, setCurrentFontCombo] = useState<FontCombination>(() => getStoredFontCombination());
   const [bgCategory, setBgCategory] = useState<BackgroundCategory | 'custom' | 'all'>('all');
   const [confirmReset, setConfirmReset] = useState(false);
   const [confirmFactory, setConfirmFactory] = useState(false);
@@ -304,11 +312,12 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
               </button>
             </div>
 
-            {/* 3 Clean Tabs */}
-            <div className="grid grid-cols-3 gap-1 p-1 rounded-xl liquid-glass-subtle shrink-0">
+            {/* 4 Clean Tabs */}
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-xl liquid-glass-subtle shrink-0">
               {(
                 [
                   { id: 'appearance', label: 'Görünüm', icon: Palette },
+                  { id: 'typography', label: 'Yazı', icon: Type },
                   { id: 'backgrounds', label: 'Zemin', icon: ImageIcon },
                   { id: 'audio', label: 'Diğer', icon: Volume2 },
                 ] as const
@@ -585,6 +594,88 @@ export const SettingsPopover: React.FC<SettingsPopoverProps> = ({
                         </button>
                       ))}
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {activeTab === 'typography' && (
+                <div className="space-y-3.5">
+                  <div className="rounded-2xl liquid-glass-subtle p-3.5 space-y-1">
+                    <h3 className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-2">
+                      <Type className="w-4 h-4 accent-text" />
+                      <span>Hazır Yazı Tipi Kombinasyonları (10 Stil)</span>
+                    </h3>
+                    <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                      Başlıklar, yan başlıklar ve gövde yazıları için göz yormayan, birbiriyle uyumlu 10 hazır tipografi kombinasyonu. Seçtiğin an tüm sitede anında uygulanır ve saklanır.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {FONT_COMBINATIONS.map((combo) => {
+                      const isSelected = currentFontCombo.id === combo.id;
+                      return (
+                        <div
+                          key={combo.id}
+                          onClick={() => {
+                            applyFontCombination(combo);
+                            setCurrentFontCombo(combo);
+                          }}
+                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all ${
+                            isSelected
+                              ? 'accent-soft-bg border-[var(--accent)] shadow-sm ring-1 ring-[var(--accent)]/30'
+                              : 'liquid-glass-subtle border-[var(--glass-border-outer)] hover:border-[var(--accent)]/60'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="font-bold text-xs text-[var(--text-primary)]"
+                                style={{ fontFamily: combo.headingFont }}
+                              >
+                                {combo.name}
+                              </span>
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full accent-bg text-white">
+                                {combo.badge}
+                              </span>
+                            </div>
+                            {isSelected && (
+                              <div className="w-5 h-5 rounded-full accent-bg flex items-center justify-center text-white shrink-0">
+                                <Check className="w-3 h-3 stroke-[3]" />
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Live Preview Box */}
+                          <div className="p-3 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--glass-border-outer)]/50 space-y-1">
+                            <h4
+                              style={{ fontFamily: combo.headingFont }}
+                              className="text-sm font-bold text-[var(--text-primary)] tracking-tight leading-snug"
+                            >
+                              8. Sınıf LGS Başarı Rehberi
+                            </h4>
+                            <h5
+                              style={{ fontFamily: combo.subheadingFont }}
+                              className="text-xs font-semibold text-[var(--text-primary)] opacity-85 leading-snug"
+                            >
+                              1. Dönem Konu Anlatımı &amp; Altın Kurallar
+                            </h5>
+                            <p
+                              style={{ fontFamily: combo.bodyFont }}
+                              className="text-[11px] text-[var(--text-secondary)] leading-relaxed pt-1"
+                            >
+                              {combo.sampleQuote}
+                            </p>
+                          </div>
+
+                          {/* Font Family Breakdown */}
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-[var(--text-secondary)] mt-2 pt-1 border-t border-[var(--glass-border-outer)]/30">
+                            <span><strong>Başlık:</strong> {combo.headingFont.split(',')[0].replace(/['"]/g, '')}</span>
+                            <span><strong>Alt Başlık:</strong> {combo.subheadingFont.split(',')[0].replace(/['"]/g, '')}</span>
+                            <span><strong>Gövde:</strong> {combo.bodyFont.split(',')[0].replace(/['"]/g, '')}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}

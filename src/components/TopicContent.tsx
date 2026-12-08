@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Bookmark,
   BookmarkCheck,
+  BookOpenText,
   CheckCircle2,
   ChevronRight,
   Circle,
@@ -53,6 +54,7 @@ interface TopicContentProps {
   onSelectTopic: (topic: TopicUnit) => void;
   onOpenUnitDrawer: () => void;
   onOpenWhiteboard: () => void;
+  onOpenParagraphStation?: () => void;
   onGoHome: () => void;
 }
 
@@ -76,6 +78,7 @@ export const TopicContent: React.FC<TopicContentProps> = ({
   onSelectTopic,
   onOpenUnitDrawer,
   onOpenWhiteboard,
+  onOpenParagraphStation,
   onGoHome,
 }) => {
   const [noteDrawerOpen, setNoteDrawerOpen] = useState(false);
@@ -355,6 +358,17 @@ export const TopicContent: React.FC<TopicContentProps> = ({
             <PenTool className="w-4 h-4 accent-text" />
             <span>Tahta Modu</span>
           </button>
+
+          {topic.subjectId === 'turkce' && onOpenParagraphStation && (
+            <button
+              type="button"
+              onClick={onOpenParagraphStation}
+              className="min-h-[44px] inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold accent-bg shadow-sm hover:opacity-95 transition-opacity whitespace-nowrap"
+            >
+              <BookOpenText className="w-4 h-4 shrink-0" />
+              <span>Paragraf Çözme İstasyonu</span>
+            </button>
+          )}
         </div>
 
         {/* Inline Personal Note Editor */}
